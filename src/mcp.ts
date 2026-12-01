@@ -78,12 +78,10 @@ async function safely(operation: () => Promise<PracticePayload>) {
   }
 }
 
-const RepoInputSchema = z
-  .object({
-    owner: GitHubOwnerInputSchema.describe("Repository owner"),
-    repo: z.string().min(1).max(100).describe("Repository name"),
-  })
-  .strict();
+const RepoInputSchema = z.strictObject({
+  owner: GitHubOwnerInputSchema.describe("Repository owner"),
+  repo: z.string().min(1).max(100).describe("Repository name"),
+});
 
 export function createPracticesServer(env: AppEnv): McpServer {
   const server = new McpServer({ name: "Shipshape", version: "0.1.0" });
@@ -93,15 +91,13 @@ export function createPracticesServer(env: AppEnv): McpServer {
     {
       title: "Practices overview",
       description: "Summarize tracked repositories and practice results.",
-      inputSchema: z
-        .object({
-          owner: GitHubOwnerInputSchema.optional().describe("Filter by repository owner"),
-          state: z
-            .enum(["pass", "fail", "unknown", "not_applicable"])
-            .optional()
-            .describe("Keep only cells with this state"),
-        })
-        .strict(),
+      inputSchema: z.strictObject({
+        owner: GitHubOwnerInputSchema.optional().describe("Filter by repository owner"),
+        state: z
+          .enum(["pass", "fail", "unknown", "not_applicable"])
+          .optional()
+          .describe("Keep only cells with this state"),
+      }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     ({ owner, state }) =>
@@ -168,7 +164,7 @@ export function createPracticesServer(env: AppEnv): McpServer {
     {
       title: "Practice detail",
       description: "Show a practice definition and its result counts.",
-      inputSchema: z.object({ id: z.string().min(1).max(64) }).strict(),
+      inputSchema: z.strictObject({ id: z.string().min(1).max(64) }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     ({ id }) => safely(() => buildPracticeDetail(env, id)),
@@ -180,18 +176,16 @@ export function createPracticesServer(env: AppEnv): McpServer {
       title: "Maintenance priorities",
       description:
         "Rank the practices active repositories fail, most repositories affected first, with the failing checks as evidence. Checks Shipshape couldn't run are listed separately and never ranked. Forks and archived repositories are left out.",
-      inputSchema: z
-        .object({
-          owner: GitHubOwnerInputSchema.optional().describe("Filter by repository owner"),
-          limit: z
-            .number()
-            .int()
-            .min(1)
-            .max(50)
-            .default(5)
-            .describe("Maximum number of ranked actions to return"),
-        })
-        .strict(),
+      inputSchema: z.strictObject({
+        owner: GitHubOwnerInputSchema.optional().describe("Filter by repository owner"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .default(5)
+          .describe("Maximum number of ranked actions to return"),
+      }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
     ({ owner, limit }) => safely(() => buildPriorities(env, { owner, limit })),

@@ -90,6 +90,52 @@ function Masthead({ login, overview, onRefresh, refreshing, section }: MastheadP
   );
 }
 
+interface PageProps {
+  route: Route;
+  overview: OverviewResponse | null;
+  login: string;
+  onRefresh: (repo?: string) => void;
+  refreshing: boolean;
+}
+
+function Page({ route, overview, login, onRefresh, refreshing }: PageProps) {
+  if (route.view === "missing") {
+    return (
+      <section class="empty-state">
+        <h1>There's nothing at this address</h1>
+        <p>
+          <a href={paths.overview} onClick={linkHandler(paths.overview)}>
+            Go to your repositories
+          </a>
+        </p>
+      </section>
+    );
+  }
+
+  if (!overview) {
+    return null;
+  }
+
+  switch (route.view) {
+    case "overview":
+      return (
+        <Overview
+          overview={overview}
+          login={login}
+          repo={route.repo}
+          onRefresh={onRefresh}
+          refreshing={refreshing}
+        />
+      );
+    case "practices":
+      return <Practices overview={overview} />;
+    case "practice":
+      return <PracticeEditor overview={overview} id={route.id} />;
+    case "new-practice":
+      return <PracticeEditor overview={overview} id={null} />;
+  }
+}
+
 export function App({ login }: AppProps) {
   const route = useRoute();
   const client = useQueryClient();
@@ -148,32 +194,13 @@ export function App({ login }: AppProps) {
           background={overview !== null}
           label={overview ? "Updating repositories…" : "Loading repositories…"}
         />
-        {overview && route.view === "overview" && (
-          <Overview
-            overview={overview}
-            login={login}
-            repo={route.repo}
-            onRefresh={refreshMutation.mutate}
-            refreshing={refreshMutation.isPending}
-          />
-        )}
-        {overview && route.view === "practices" && <Practices overview={overview} />}
-        {overview && route.view === "practice" && (
-          <PracticeEditor overview={overview} id={route.id} />
-        )}
-        {overview && route.view === "new-practice" && (
-          <PracticeEditor overview={overview} id={null} />
-        )}
-        {route.view === "missing" && (
-          <section class="empty-state">
-            <h1>There's nothing at this address</h1>
-            <p>
-              <a href={paths.overview} onClick={linkHandler(paths.overview)}>
-                Go to your repositories
-              </a>
-            </p>
-          </section>
-        )}
+        <Page
+          route={route}
+          overview={overview}
+          login={login}
+          onRefresh={refreshMutation.mutate}
+          refreshing={refreshMutation.isPending}
+        />
       </main>
     </>
   );

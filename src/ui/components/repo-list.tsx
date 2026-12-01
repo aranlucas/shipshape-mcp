@@ -84,62 +84,63 @@ export function RepoList({ overview, practices, groups, selected, highlight }: R
               const href = paths.repo(repo.fullName);
 
               return (
-                <li
-                  key={repo.fullName}
-                  class={`repo${selected === repo.fullName ? " is-selected" : ""}`}
-                  onClick={linkHandler(href)}
-                >
-                  <div class="repo-main">
-                    <a href={href} onClick={linkHandler(href)} class="repo-link">
-                      {repo.name}
-                    </a>
-                    {repo.private && (
-                      <svg
-                        class="lock"
-                        viewBox="0 0 12 12"
-                        width="11"
-                        height="11"
-                        role="img"
-                        aria-label="Private"
-                      >
-                        <rect x="2" y="5.5" width="8" height="5.5" rx="1" />
-                        <path d="M4 5.5 V4 a2 2 0 0 1 4 0 V5.5" />
-                      </svg>
-                    )}
-                    {(repo.fork || repo.archived) && (
-                      <span class="repo-flag">{repo.fork ? "fork" : "archived"}</span>
-                    )}
-                    <RepoNote overview={overview} tally={tally} />
-                  </div>
-                  <span class="repo-behind">
-                    {tally.behind > 0 && (
-                      <span aria-label={`Behind on ${plural(tally.behind, "practice")}`}>
-                        {tally.behind}
-                      </span>
-                    )}
-                  </span>
-                  <span class="marks">
-                    {practices.map((practice, index) => {
-                      const state = cellState(overview, repo.fullName, practice.id);
-
-                      const firstSettings =
-                        practice.kind === "settings" && practices[index - 1]?.kind === "files";
-
-                      return (
-                        <span
-                          key={practice.id}
-                          class={`mark-slot${firstSettings ? " group-start" : ""}${highlight === practice.id ? " is-highlighted" : ""}`}
-                          title={`${practice.title}: ${STATE_WORDS[state]}`}
+                <li key={repo.fullName}>
+                  <a
+                    href={href}
+                    aria-label={repo.name}
+                    class={`repo${selected === repo.fullName ? " is-selected" : ""}`}
+                    onClick={linkHandler(href)}
+                  >
+                    <div class="repo-main">
+                      <span class="repo-link">{repo.name}</span>
+                      {repo.private && (
+                        <svg
+                          class="lock"
+                          viewBox="0 0 12 12"
+                          width="11"
+                          height="11"
+                          role="img"
+                          aria-label="Private"
                         >
-                          <StateMark
-                            state={state}
-                            loading={overview.results[repo.fullName]?.[practice.id]?.retrying}
-                            label={`${practice.title}: ${STATE_WORDS[state]}`}
-                          />
+                          <rect x="2" y="5.5" width="8" height="5.5" rx="1" />
+                          <path d="M4 5.5 V4 a2 2 0 0 1 4 0 V5.5" />
+                        </svg>
+                      )}
+                      {(repo.fork || repo.archived) && (
+                        <span class="repo-flag">{repo.fork ? "fork" : "archived"}</span>
+                      )}
+                      <RepoNote overview={overview} tally={tally} />
+                    </div>
+                    <span class="repo-behind">
+                      {tally.behind > 0 && (
+                        <span aria-label={`Behind on ${plural(tally.behind, "practice")}`}>
+                          {tally.behind}
                         </span>
-                      );
-                    })}
-                  </span>
+                      )}
+                    </span>
+                    <span class="marks">
+                      {practices.map((practice, index) => {
+                        const state = cellState(overview, repo.fullName, practice.id);
+
+                        const firstSettings =
+                          practice.kind === "settings" && practices[index - 1]?.kind === "files";
+
+                        return (
+                          <span
+                            key={practice.id}
+                            class={`mark-slot${firstSettings ? " group-start" : ""}${highlight === practice.id ? " is-highlighted" : ""}`}
+                            title={`${practice.title}: ${STATE_WORDS[state]}`}
+                          >
+                            <StateMark
+                              state={state}
+                              loading={overview.results[repo.fullName]?.[practice.id]?.retrying}
+                              label={`${practice.title}: ${STATE_WORDS[state]}`}
+                            />
+                          </span>
+                        );
+                      })}
+                    </span>
+                  </a>
                 </li>
               );
             })}

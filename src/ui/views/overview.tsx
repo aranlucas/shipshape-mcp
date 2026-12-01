@@ -1,11 +1,18 @@
 import { useMemo, useState } from "preact/hooks";
-import type { OverviewResponse } from "../../api/contract";
+import type { OverviewResponse, PracticeSummary } from "../../api/contract";
 import { Legend } from "../components/legend";
 import { PracticeRail } from "../components/practice-rail";
 import { RepoList } from "../components/repo-list";
 import { RepoPanel } from "../components/repo-panel";
 import { plural } from "../format";
-import { compareTallies, needsAttention, practiceGroups, summarize, tallyRepo } from "../model";
+import {
+  compareTallies,
+  needsAttention,
+  practiceGroups,
+  summarize,
+  tallyRepo,
+  type PortfolioSummary,
+} from "../model";
 import { linkHandler, paths } from "../router";
 
 interface OverviewProps {
@@ -14,6 +21,80 @@ interface OverviewProps {
   repo: { owner: string; name: string } | null;
   onRefresh: (repo?: string) => void;
   refreshing: boolean;
+}
+
+interface OverviewStatusProps {
+  summary: PortfolioSummary;
+  practices: PracticeSummary[];
+}
+
+function OverviewStatus({ summary, practices }: OverviewStatusProps) {
+  const invalid = practices.filter((practice) => !practice.valid);
+
+  return (
+    <>
+      <section class="status" aria-labelledby="status-line">
+        <h1 id="status-line" class="status-line">
+          {summary.clear} of {summary.applicable} repositories follow every practice that applies.
+        </h1>
+        <p class="status-detail">
+          {summary.behindRepos > 0 &&
+            `${plural(summary.behindRepos, "repository is", "repositories are")} behind. `}
+          {summary.unknownRepos > 0 &&
+            `${plural(summary.unknownRepos, "repository has", "repositories have")} checks Shipshape couldn't run. `}
+          {summary.unchecked > 0 &&
+            `${plural(summary.unchecked, "repository hasn't", "repositories haven't")} been fully checked against the current catalog yet.`}
+        </p>
+      </section>
+
+      {invalid.length > 0 && (
+        <p class="notice notice-error">
+          {invalid.length === 1 ? "One practice isn't" : `${invalid.length} practices aren't`} being
+          checked because {invalid.length === 1 ? "its definition is" : "their definitions are"}{" "}
+          invalid:{" "}
+          {invalid.map((practice, index) => (
+            <span key={practice.id}>
+              {index > 0 && ", "}
+              <a
+                href={paths.practice(practice.id)}
+                onClick={linkHandler(paths.practice(practice.id))}
+              >
+                {practice.id}
+              </a>
+            </span>
+          ))}
+          .
+        </p>
+      )}
+    </>
+  );
+}
+
+interface PracticeFocusProps {
+  practice: PracticeSummary;
+  count: number;
+  onClear: () => void;
+}
+
+function PracticeFocus({ practice, count, onClear }: PracticeFocusProps) {
+  return (
+    <div class="focus-bar" role="status">
+      <p>
+        <strong>{practice.title}</strong>
+        <span>
+          {count === 0
+            ? "Every repository follows this practice or is exempt."
+            : `${plural(count, "repository needs", "repositories need")} attention.`}
+        </span>
+      </p>
+      <a href={paths.practice(practice.id)} onClick={linkHandler(paths.practice(practice.id))}>
+        Open practice
+      </a>
+      <button type="button" class="link-button" onClick={onClear}>
+        Show all repositories
+      </button>
+    </div>
+  );
 }
 
 export function Overview({ overview, login, repo, onRefresh, refreshing }: OverviewProps) {
@@ -41,10 +122,6 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
   const practices = columns.flatMap((group) => group.practices);
   const focus = practices.find((practice) => practice.id === focused) ?? null;
 
-  const focusCount = focus
-    ? active.filter((tally) => needsAttention(overview, tally.repo.fullName, focus.id)).length
-    : 0;
-
   const visible = (showInactive ? tallies : active)
     .filter((tally) => !owner || tally.repo.owner === owner)
     .filter((tally) => !needle || tally.repo.name.toLowerCase().includes(needle))
@@ -59,7 +136,6 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
     return ownerTallies.length > 0 ? [{ owner: name, tallies: ownerTallies }] : [];
   });
 
-  const invalid = overview.practices.filter((practice) => !practice.valid);
   const selected = repo ? `${repo.owner}/${repo.name}` : null;
   const hidden = tallies.length - active.length;
 
@@ -100,39 +176,7 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
 
   return (
     <>
-      <section class="status" aria-labelledby="status-line">
-        <h1 id="status-line" class="status-line">
-          {summary.clear} of {summary.applicable} repositories follow every practice that applies.
-        </h1>
-        <p class="status-detail">
-          {summary.behindRepos > 0 &&
-            `${plural(summary.behindRepos, "repository is", "repositories are")} behind. `}
-          {summary.unknownRepos > 0 &&
-            `${plural(summary.unknownRepos, "repository has", "repositories have")} checks Shipshape couldn't run. `}
-          {summary.unchecked > 0 &&
-            `${plural(summary.unchecked, "repository hasn't", "repositories haven't")} been fully checked against the current catalog yet.`}
-        </p>
-      </section>
-
-      {invalid.length > 0 && (
-        <p class="notice notice-error">
-          {invalid.length === 1 ? "One practice isn't" : `${invalid.length} practices aren't`} being
-          checked because {invalid.length === 1 ? "its definition is" : "their definitions are"}{" "}
-          invalid:{" "}
-          {invalid.map((practice, index) => (
-            <span key={practice.id}>
-              {index > 0 && ", "}
-              <a
-                href={paths.practice(practice.id)}
-                onClick={linkHandler(paths.practice(practice.id))}
-              >
-                {practice.id}
-              </a>
-            </span>
-          ))}
-          .
-        </p>
-      )}
+      <OverviewStatus summary={summary} practices={overview.practices} />
 
       <div class="board">
         <PracticeRail
@@ -187,22 +231,14 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
           </div>
 
           {focus && (
-            <div class="focus-bar" role="status">
-              <p>
-                <strong>{focus.title}</strong>
-                <span>
-                  {focusCount === 0
-                    ? "Every repository follows this practice or is exempt."
-                    : `${plural(focusCount, "repository needs", "repositories need")} attention.`}
-                </span>
-              </p>
-              <a href={paths.practice(focus.id)} onClick={linkHandler(paths.practice(focus.id))}>
-                Open practice
-              </a>
-              <button type="button" class="link-button" onClick={() => setFocused(null)}>
-                Show all repositories
-              </button>
-            </div>
+            <PracticeFocus
+              practice={focus}
+              count={
+                active.filter((tally) => needsAttention(overview, tally.repo.fullName, focus.id))
+                  .length
+              }
+              onClear={() => setFocused(null)}
+            />
           )}
 
           <Legend />
