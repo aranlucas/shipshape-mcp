@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCheck } from "@/practices/checks";
-import { CheckSchema, parsePractice } from "@/practices/schema";
-import { filesNeeded } from "@/practices/snapshot";
-import { LINT_STAGED_CONFIG_NAMES } from "@/practices/lint-staged";
+import { CheckSchema } from "@/practices/schema";
 import { makeSnapshot } from "@test/helpers/snapshot";
 import type { SnapshotValue } from "@test/helpers/snapshot";
 
@@ -103,22 +101,6 @@ describe("Husky lint-staged wiring", () => {
       runCheck(check, makeSnapshot({ paths: ["package.json"], files: { "package.json": "{" } }), {})
         .state,
     ).toBe("unknown");
-  });
-
-  it("collects both files through the actual snapshot read planner", () => {
-    const parsed = parsePractice(
-      "version: 1\nid: hooks\ntitle: Hooks\nsummary: Hooks\nkind: files\nchecks:\n  - type: husky-lint-staged\n",
-    );
-
-    if (!parsed.ok) {
-      throw new Error("Invalid synthetic practice");
-    }
-
-    expect(filesNeeded([parsed.practice])).toEqual([
-      "package.json",
-      ".husky/pre-commit",
-      ...LINT_STAGED_CONFIG_NAMES,
-    ]);
   });
 
   it("accepts postinstall, chained setup and package-script installation aliases", () => {

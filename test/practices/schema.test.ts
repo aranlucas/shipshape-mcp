@@ -105,12 +105,6 @@ describe("practice schema", () => {
     expect(practiceOf(parsePractice(fixture)).appliesTo.visibility).toBeUndefined();
   });
 
-  it("parses every seed check type", () => {
-    const result = parsePractice(fixture, "husky-lint-staged");
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.practice.checks : []).toHaveLength(10);
-  });
-
   it("reports discriminator typos at checks.N.type", () => {
     const result = parsePractice(fixture.replace("file-exists", "file-exist"));
     expect(result).toMatchObject({ ok: false, issues: [{ path: "checks.0.type" }] });

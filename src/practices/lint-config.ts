@@ -9,9 +9,6 @@ export const LINT_CONFIG_NAMES = [
   "oxlint.config.mts",
 ] as const;
 
-export const lintConfigPath = (path: string) =>
-  /(^|\/)(\.oxlintrc\.jsonc?|oxlint[^/]*\.jsonc?|oxlint\.config\.[cm]?ts)$/.test(path);
-
 export const joinPath = (path: string, name: string) => (path === "." ? name : `${path}/${name}`);
 
 export function parseConfig(text: string | null | undefined): ConfigDocument | null {
