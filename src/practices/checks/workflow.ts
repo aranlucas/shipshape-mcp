@@ -1,6 +1,7 @@
 import type { Check } from "../schema";
 import type { RepoSnapshot } from "../snapshot";
 import { readTextFile } from "../repository-files";
+import { isWorkflowPath } from "../repository-paths";
 import { inspectWorkflow, type WorkflowInspection } from "../workflows";
 import type { CheckOutcome } from "./result";
 
@@ -12,9 +13,7 @@ interface WorkflowResult extends WorkflowInspection {
 
 export function inspectWorkflows(check: WorkflowCheck, snapshot: RepoSnapshot): CheckOutcome {
   const workflowPaths = snapshot.tree?.paths
-    ? [...snapshot.tree.paths]
-        .filter((path) => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(path))
-        .toSorted()
+    ? [...snapshot.tree.paths].filter(isWorkflowPath).toSorted()
     : [];
 
   if (!snapshot.tree) {

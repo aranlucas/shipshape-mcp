@@ -4,6 +4,7 @@ import { LINT_CONFIG_NAMES, joinPath } from "./lint-config";
 import { LINT_STAGED_CONFIG_NAMES } from "./lint-staged";
 import { CI_WORKFLOW_PATH } from "./ci-required-checks";
 
+export const ACTION_MARKER = "**/action.yml";
 export const WORKFLOW_MARKER = ".github/workflows/*";
 export const PACKAGE_MARKER = "**/package.json";
 
@@ -85,7 +86,7 @@ export function filesNeeded(practices: Practice[]): string[] {
         check.type === "cloudflare-cf-cli"
       ) {
         paths.add(WORKFLOW_MARKER);
-        paths.add("**/action.yml");
+        paths.add(ACTION_MARKER);
       }
 
       if (check.type === "oxforge-format") {

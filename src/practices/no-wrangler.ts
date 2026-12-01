@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ConfigObjectSchema, type ConfigDocument, type ConfigValue } from "./config-value";
 import type { CheckOutcome } from "./checks/result";
 import { readConfigFile } from "./repository-files";
+import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
 import { hidesCommandSubstitution, invokesShellCommand } from "./shell-command";
 import type { RepoSnapshot } from "./snapshot";
 
@@ -177,20 +178,12 @@ function inspectWorkflow(config: ConfigDocument, composite: boolean): CheckOutco
   );
 }
 
-function manifestPath(path: string): boolean {
-  return path === "package.json" || path.endsWith("/package.json");
-}
-
 function relevantPath(path: string): boolean {
-  return (
-    manifestPath(path) ||
-    /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(path) ||
-    /(?:^|\/)action\.ya?ml$/u.test(path)
-  );
+  return isPackageManifestPath(path) || isWorkflowPath(path) || isActionManifestPath(path);
 }
 
 function inspectFile(snapshot: RepoSnapshot, path: string): CheckOutcome {
-  const file = readConfigFile(snapshot, path, manifestPath(path) ? "json" : "yaml");
+  const file = readConfigFile(snapshot, path, isPackageManifestPath(path) ? "json" : "yaml");
 
   if (file.status !== "available") {
     return {
@@ -206,7 +199,7 @@ function inspectFile(snapshot: RepoSnapshot, path: string): CheckOutcome {
     return { state: "unknown", path, detail: "Expected a configuration object." };
   }
 
-  const outcome = manifestPath(path)
+  const outcome = isPackageManifestPath(path)
     ? inspectManifest(config.data)
     : inspectWorkflow(config.data, !path.startsWith(".github/workflows/"));
 
