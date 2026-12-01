@@ -100,7 +100,7 @@ async function readProtection(
   }
 }
 
-function contentPaths(treePaths: Set<string>, needed: string[]): string[] {
+function contentPaths(treePaths: Set<string>, needed: string[]): Set<string> {
   const expanded = new Set<string>();
 
   for (const path of needed) {
@@ -127,7 +127,7 @@ function contentPaths(treePaths: Set<string>, needed: string[]): string[] {
     }
   }
 
-  return [...expanded];
+  return expanded;
 }
 
 export async function takeSnapshot(
@@ -239,11 +239,12 @@ export async function takeSnapshot(
   const followsLint = practices.some((practice) =>
     practice.checks.some((check) => check.type === "oxforge"),
   );
-  let offset = 0;
-  while (offset < paths.length) {
-    const batch = paths.slice(offset);
-    const start = offset;
-    offset = paths.length;
+  let batch = [...paths];
+  let scheduled = 0;
+  while (batch.length > 0) {
+    const start = scheduled;
+    scheduled += batch.length;
+    const discovered: string[] = [];
     // Each wave discovers inherited configs; parallel reads stay inside the shared budget.
     // oxlint-disable-next-line eslint/no-await-in-loop
     await Promise.all(
@@ -287,9 +288,10 @@ export async function takeSnapshot(
                   resolved &&
                   !resolved.split("/").includes("node_modules") &&
                   tree.paths.has(resolved) &&
-                  !paths.includes(resolved)
+                  !paths.has(resolved)
                 ) {
-                  paths.push(resolved);
+                  paths.add(resolved);
+                  discovered.push(resolved);
                 }
               }
             }
@@ -299,6 +301,7 @@ export async function takeSnapshot(
         }),
       ),
     );
+    batch = discovered;
   }
 
   return snapshot;

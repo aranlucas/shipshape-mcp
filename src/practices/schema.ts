@@ -47,14 +47,13 @@ function pathPredicate(
 }
 
 const JsonPathCheck = z
-  .object({
+  .strictObject({
     type: z.literal("json-path"),
     file: RepoPath,
     path: z.string().min(1).max(200),
     equals: Scalar.optional(),
     exists: z.boolean().optional(),
   })
-  .strict()
   .superRefine((value, context) => {
     if ((value.equals === undefined) === (value.exists === undefined)) {
       context.addIssue({ code: "custom", message: "Provide exactly one of equals or exists" });
@@ -62,14 +61,13 @@ const JsonPathCheck = z
   });
 
 const YamlPathCheck = z
-  .object({
+  .strictObject({
     type: z.literal("yaml-path"),
     file: RepoPath,
     path: z.string().min(1).max(200),
     equals: Scalar.optional(),
     exists: z.boolean().optional(),
   })
-  .strict()
   .superRefine((value, context) => {
     if ((value.equals === undefined) === (value.exists === undefined)) {
       context.addIssue({ code: "custom", message: "Provide exactly one of equals or exists" });
@@ -77,106 +75,90 @@ const YamlPathCheck = z
   });
 
 const BranchProtectionCheck = z.discriminatedUnion("key", [
-  z
-    .object({
-      type: z.literal("branch-protection"),
-      key: z.enum([...BOOLEAN_PROTECTION_KEYS, "required_linear_history"]),
-      equals: z.boolean(),
-      branch: z.string().max(255).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("branch-protection"),
-      key: z.literal("requiredApprovingReviews"),
-      equals: z.number().int().min(0),
-      branch: z.string().max(255).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("branch-protection"),
-      key: z.literal("requiredStatusChecks"),
-      // Equality compares context names as a set; GitHub's order is immaterial.
-      equals: z.array(z.string().min(1).max(255)).max(100),
-      branch: z.string().max(255).optional(),
-    })
-    .strict(),
+  z.strictObject({
+    type: z.literal("branch-protection"),
+    key: z.enum([...BOOLEAN_PROTECTION_KEYS, "required_linear_history"]),
+    equals: z.boolean(),
+    branch: z.string().max(255).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("branch-protection"),
+    key: z.literal("requiredApprovingReviews"),
+    equals: z.number().int().min(0),
+    branch: z.string().max(255).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("branch-protection"),
+    key: z.literal("requiredStatusChecks"),
+    // Equality compares context names as a set; GitHub's order is immaterial.
+    equals: z.array(z.string().min(1).max(255)).max(100),
+    branch: z.string().max(255).optional(),
+  }),
 ]);
 
 const CheckDefinitionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("portless-dev"), directory: RepoPath.default(".") }).strict(),
-  z.object({ type: z.literal("cloudflare-cf-cli") }).strict(),
-  z.object({ type: z.literal("ci-required-checks") }).strict(),
-  z.object({ type: z.literal("ci-test-script") }).strict(),
-  z.object({ type: z.literal("pr-workflow-efficiency") }).strict(),
-  z.object({ type: z.literal("preferred-package-manager") }).strict(),
-  z.object({ type: z.literal("pnpm-setup") }).strict(),
-  z.object({ type: z.literal("vitest-test-script") }).strict(),
-  z.object({ type: z.literal("required-package-scripts") }).strict(),
-  z.object({ type: z.literal("husky-lint-staged") }).strict(),
-  z
-    .object({
-      type: z.literal("oxforge-format"),
-      directory: RepoPath.default("."),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("oxforge"),
-      directory: RepoPath.default("."),
-      minimumVersion: z
-        .string()
-        .regex(/^\d+\.\d+\.\d+$/u)
-        .default("0.2.0"),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("dependabot-grouped"),
-      path: RepoPath.default(".github/dependabot.yml"),
-    })
-    .strict(),
-  z
-    .object({ type: z.literal("file-exists"), path: RepoPath, absent: z.boolean().default(false) })
-    .strict(),
-  z
-    .object({
-      type: z.literal("file-matches"),
-      path: RepoPath,
-      source: RepoPath.refine(
-        (source) => source.startsWith("files/"),
-        "source must point inside files/",
-      ),
-    })
-    .strict(),
-  z
-    .object({ type: z.literal("file-contains"), path: RepoPath, text: z.string().min(1).max(500) })
-    .strict(),
+  z.strictObject({ type: z.literal("portless-dev"), directory: RepoPath.default(".") }),
+  z.strictObject({ type: z.literal("cloudflare-cf-cli") }),
+  z.strictObject({ type: z.literal("ci-required-checks") }),
+  z.strictObject({ type: z.literal("ci-test-script") }),
+  z.strictObject({ type: z.literal("pr-workflow-efficiency") }),
+  z.strictObject({ type: z.literal("preferred-package-manager") }),
+  z.strictObject({ type: z.literal("pnpm-setup") }),
+  z.strictObject({ type: z.literal("vitest-test-script") }),
+  z.strictObject({ type: z.literal("required-package-scripts") }),
+  z.strictObject({ type: z.literal("husky-lint-staged") }),
+  z.strictObject({
+    type: z.literal("oxforge-format"),
+    directory: RepoPath.default("."),
+  }),
+  z.strictObject({
+    type: z.literal("oxforge"),
+    directory: RepoPath.default("."),
+    minimumVersion: z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/u)
+      .default("0.2.0"),
+  }),
+  z.strictObject({
+    type: z.literal("dependabot-grouped"),
+    path: RepoPath.default(".github/dependabot.yml"),
+  }),
+  z.strictObject({
+    type: z.literal("file-exists"),
+    path: RepoPath,
+    absent: z.boolean().default(false),
+  }),
+  z.strictObject({
+    type: z.literal("file-matches"),
+    path: RepoPath,
+    source: RepoPath.refine(
+      (source) => source.startsWith("files/"),
+      "source must point inside files/",
+    ),
+  }),
+  z.strictObject({
+    type: z.literal("file-contains"),
+    path: RepoPath,
+    text: z.string().min(1).max(500),
+  }),
   JsonPathCheck,
   YamlPathCheck,
-  z
-    .object({
-      type: z.literal("dependency"),
-      file: RepoPath.default("package.json"),
-      name: z.string().min(1).max(214),
-      version: z.string().min(1).max(100).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      type: z.literal("setting"),
-      key: z.string().regex(/^[a-z_]+(\.[a-z_]+)*$/u),
-      equals: Scalar,
-    })
-    .strict(),
+  z.strictObject({
+    type: z.literal("dependency"),
+    file: RepoPath.default("package.json"),
+    name: z.string().min(1).max(214),
+    version: z.string().min(1).max(100).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("setting"),
+    key: z.string().regex(/^[a-z_]+(\.[a-z_]+)*$/u),
+    equals: Scalar,
+  }),
   BranchProtectionCheck,
-  z
-    .object({
-      type: z.literal("workflow"),
-      check: z.enum(["least-privilege-token", "pinned-actions", "dependency-review"]),
-    })
-    .strict(),
+  z.strictObject({
+    type: z.literal("workflow"),
+    check: z.enum(["least-privilege-token", "pinned-actions", "dependency-review"]),
+  }),
 ]);
 
 export const CheckSchema = CheckDefinitionSchema.transform((check) => {
@@ -222,21 +204,19 @@ export const CheckSchema = CheckDefinitionSchema.transform((check) => {
 
 export type Check = z.infer<typeof CheckSchema>;
 
-const AppliesToSchema = z
-  .object({
-    owners: z.array(z.string()).optional(),
-    visibility: z.enum(["public", "private"]).optional(),
-    languages: z.array(z.string()).optional(),
-    hasFiles: z.array(RepoPath).optional(),
-    include: z.array(z.string()).default(["*"]),
-    exclude: z.array(z.string()).default([]),
-    archived: z.boolean().default(false),
-    forks: z.boolean().default(false),
-  })
-  .strict();
+const AppliesToSchema = z.strictObject({
+  owners: z.array(z.string()).optional(),
+  visibility: z.enum(["public", "private"]).optional(),
+  languages: z.array(z.string()).optional(),
+  hasFiles: z.array(RepoPath).optional(),
+  include: z.array(z.string()).default(["*"]),
+  exclude: z.array(z.string()).default([]),
+  archived: z.boolean().default(false),
+  forks: z.boolean().default(false),
+});
 
 const PracticeSchema = z
-  .object({
+  .strictObject({
     version: z.literal(1),
     id: z
       .string()
@@ -253,7 +233,6 @@ const PracticeSchema = z
     }),
     checks: z.array(CheckSchema).min(1).max(40),
   })
-  .strict()
   .superRefine((practice, context) => {
     if (practice.kind === "settings") {
       for (const [index, check] of practice.checks.entries()) {

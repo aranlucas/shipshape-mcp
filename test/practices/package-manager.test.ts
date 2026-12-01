@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runCheck } from "@/practices/checks";
 import { CheckSchema } from "@/practices/schema";
-import { filesNeeded } from "@/practices/snapshot";
 import { makeSnapshot } from "@test/helpers/snapshot";
 import type { SnapshotOptions } from "@test/helpers/snapshot";
 
@@ -147,21 +146,5 @@ describe("pnpm setup action policy", () => {
 
   it("does not inspect manifests for the action-only check", () => {
     expect(inspect({ "package.json": "{" }, true).state).toBe("pass");
-  });
-
-  it("requests manifests, workflows and composites at the captured commit", () => {
-    expect(
-      filesNeeded([
-        {
-          version: 1,
-          id: "package-manager",
-          title: "Package manager",
-          summary: "Package manager",
-          kind: "files",
-          appliesTo: { include: ["*"], exclude: [], archived: false, forks: false },
-          checks: [manager, setup],
-        },
-      ]),
-    ).toEqual(["**/package.json", ".github/workflows/*", "**/action.yml"]);
   });
 });

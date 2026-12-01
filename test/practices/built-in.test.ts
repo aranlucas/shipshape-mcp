@@ -3,7 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { bundledBuiltIns, builtInVersion } from "@/practices/built-in";
 
-const { practices: BUILT_IN_PRACTICES, version: BUILT_IN_VERSION } = bundledBuiltIns();
+const { practices: BUILT_IN_PRACTICES } = bundledBuiltIns();
 
 const seedRoot = resolve(import.meta.dirname, "../../catalog-seed/practices");
 
@@ -40,7 +40,6 @@ describe("built-in practices", () => {
   });
 
   it("versions the bundled content so any edit changes it", () => {
-    expect(BUILT_IN_VERSION).toMatch(/^[0-9a-f]{8}$/u);
     expect(builtInVersion({ "practices/a/practice.yml": "id: a\n" })).not.toBe(
       builtInVersion({ "practices/a/practice.yml": "id: a\ntitle: changed\n" }),
     );

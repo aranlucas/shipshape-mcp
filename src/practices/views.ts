@@ -91,8 +91,12 @@ export async function buildRepoDetail(
   env: AppEnv,
   repo: StoredRepository,
 ): Promise<RepoDetailResponse> {
-  const [catalog, row] = await Promise.all([readStoredCatalog(env.DB), readCatalogRow(env.DB)]);
-  const results = await readResults(env.DB, repo.fullName);
+  const [catalog, row, results] = await Promise.all([
+    readStoredCatalog(env.DB),
+    readCatalogRow(env.DB),
+    readResults(env.DB, repo.fullName),
+  ]);
+
   const latestHeadSha = results.find((result) => result.headSha !== null)?.headSha ?? null;
 
   return {

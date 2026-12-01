@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useSyncExternalStore } from "preact/compat";
 
 import { parseRoute, type Route } from "../dashboard-routes";
 
@@ -22,17 +22,18 @@ export function navigate(path: string, options: NavigateOptions = {}): void {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+function subscribeToPath(update: () => void) {
+  window.addEventListener("popstate", update);
+
+  return () => window.removeEventListener("popstate", update);
+}
+
+function currentPath(): string {
+  return window.location.pathname;
+}
+
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
-
-  useEffect(() => {
-    const update = () => setRoute(parseRoute(window.location.pathname));
-    window.addEventListener("popstate", update);
-
-    return () => window.removeEventListener("popstate", update);
-  }, []);
-
-  return route;
+  return parseRoute(useSyncExternalStore(subscribeToPath, currentPath));
 }
 
 /** Same-origin links navigate in place; modified clicks keep browser behavior. */

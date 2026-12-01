@@ -611,6 +611,7 @@ textarea::placeholder {
 }
 
 .repo {
+  text-decoration: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1.75rem auto;
   align-items: center;
@@ -638,7 +639,7 @@ textarea::placeholder {
   overflow-wrap: anywhere;
 }
 
-.repo-link:hover {
+.repo:hover .repo-link {
   text-decoration: underline;
 }
 
@@ -700,6 +701,8 @@ textarea::placeholder {
 /* Repository panel */
 
 .scrim {
+  border: 0;
+  padding: 0;
   position: fixed;
   inset: 0;
   z-index: 20;

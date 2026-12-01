@@ -6,6 +6,8 @@ import type {
   ApiErrorResponse,
   OverviewResponse,
   PracticeDetailResponse,
+  PracticeOrigin,
+  PracticeSummary,
 } from "../../api/contract";
 import { ApiError } from "../api";
 import { Distribution } from "../components/distribution";
@@ -22,6 +24,7 @@ import { originNote } from "../origin";
 import { linkHandler, navigate, paths } from "../router";
 import { practiceQuery } from "../queries";
 import { startTask } from "../tasks";
+import { PracticeFiles, type Draft } from "./practice-files";
 
 const TEMPLATE = `version: 1
 id: my-practice
@@ -34,14 +37,6 @@ checks:
   - type: file-exists
     path: README.md
 `;
-
-interface Draft {
-  yaml: string;
-  instructions: string;
-  files: Array<{ path: string; content: string }>;
-}
-
-type Tab = { kind: "yaml" } | { kind: "instructions" } | { kind: "file"; index: number };
 
 function draftFrom(detail: PracticeDetailResponse | null): Draft {
   return {
@@ -119,27 +114,202 @@ export function PracticeEditor({ overview, id }: EditorProps) {
   return <PracticeForm key={id ?? "new"} overview={overview} id={id} detail={query.data ?? null} />;
 }
 
-function PracticeForm({ overview, id, detail }: FormProps) {
-  const client = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(() => draftFrom(detail));
-  const [tab, setTab] = useState<Tab>({ kind: "yaml" });
-  const [result, setResult] = useState<SaveResult | null>(null);
-  const [confirming, setConfirming] = useState<"remove" | "reset" | null>(null);
-  const [newPath, setNewPath] = useState("");
+interface PracticeAttentionProps extends EditorProps {
+  id: string;
+}
+
+function PracticeAttention({ overview, id }: PracticeAttentionProps) {
+  const attention = overview.repos
+    .map((repo) => ({ repo, state: cellState(overview, repo.fullName, id) }))
+    .filter((item) => item.state === "fail" || item.state === "unknown")
+    .toSorted((a, b) =>
+      a.state === b.state
+        ? a.repo.fullName.localeCompare(b.repo.fullName)
+        : a.state === "fail"
+          ? -1
+          : 1,
+    );
+
+  return (
+    <aside class="attention" aria-labelledby="attention-title">
+      <h2 id="attention-title">Needs attention</h2>
+      {attention.length === 0 ? (
+        <p class="hint">Every repository this practice applies to follows it.</p>
+      ) : (
+        <ul>
+          {attention.map(({ repo, state }) => {
+            const href = paths.repo(repo.fullName);
+
+            return (
+              <li key={repo.fullName}>
+                <StateMark state={state} label={STATE_WORDS[state]} />
+                <a href={href} onClick={linkHandler(href)}>
+                  <span class="attention-owner">{repo.owner}/</span>
+                  {repo.name}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </aside>
+  );
+}
+
+interface SaveFeedbackProps {
+  result: SaveResult | null;
+  repository: string;
+}
+
+function SaveFeedback({ result, repository }: SaveFeedbackProps) {
   const feedback = useRef<HTMLDivElement>(null);
-  const releaseTab = useRef(false);
-
-  const saveMutation = useMutation(savePracticeMutationOptions(client));
-  const deleteMutation = useMutation(deletePracticeMutationOptions(client));
-  const resetMutation = useMutation(resetPracticeMutationOptions(client));
-
-  const saving = saveMutation.isPending || deleteMutation.isPending || resetMutation.isPending;
 
   useEffect(() => {
     if (result) {
       feedback.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
   }, [result]);
+
+  return (
+    <>
+      <div ref={feedback} />
+      {result && !result.ok && (
+        <div class="notice notice-error" role="alert">
+          <p>{result.error}</p>
+          {result.issues.length > 0 && (
+            <ul class="issues">
+              {result.issues.map((issue) => (
+                <li key={`${issue.path}:${issue.message}`}>
+                  <code>{issue.path || "practice.yml"}</code> {issue.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {result?.ok && (
+        <p class="notice notice-ok" role="status">
+          Saved to {repository} as commit <code>{result.sha.slice(0, 7)}</code>. Repositories are
+          being checked again.
+        </p>
+      )}
+    </>
+  );
+}
+
+interface PracticeHeaderProps {
+  id: string | null;
+  summary: PracticeSummary | null;
+  repository: string;
+}
+
+function PracticeHeader({ id, summary, repository }: PracticeHeaderProps) {
+  return (
+    <>
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <a href={paths.practices} onClick={linkHandler(paths.practices)}>
+          Practices
+        </a>
+      </nav>
+      <header class="page-head">
+        <div>
+          <h1>{id === null ? "New practice" : (summary?.title ?? id)}</h1>
+          <p class="page-lead">
+            {id === null
+              ? "Describe what every matching repository should have. Shipshape checks it everywhere once you save."
+              : summary?.valid === false
+                ? `This practice is invalid, so it is not checked: ${summary.error ?? "unknown error"}`
+                : summary?.summary}
+          </p>
+          {summary && id !== null && <p class="origin-note">{originNote(summary, repository)}</p>}
+        </div>
+      </header>
+    </>
+  );
+}
+
+type CatalogAction = "reset" | "remove";
+
+interface CatalogActionsProps {
+  id: string;
+  origin?: PracticeOrigin;
+  saving: boolean;
+  confirming: CatalogAction | null;
+  onSelect: (action: CatalogAction | null) => void;
+  onReset: () => void;
+  onRemove: () => void;
+}
+
+function CatalogActions({
+  id,
+  origin,
+  saving,
+  confirming,
+  onSelect,
+  onReset,
+  onRemove,
+}: CatalogActionsProps) {
+  const builtIn = origin === "built-in" || origin === "override";
+  const removalLabel = builtIn ? "Turn off" : "Delete practice";
+
+  if (confirming) {
+    const resetting = confirming === "reset";
+
+    return (
+      <span
+        class="confirm"
+        role="group"
+        aria-label={resetting ? "Confirm reset" : "Confirm removal"}
+      >
+        {resetting
+          ? "Discard your edits and use the built-in version?"
+          : builtIn
+            ? `Turn off ${id}? You can turn it back on from Practices.`
+            : `Delete ${id} from the catalog?`}
+        <button
+          type="button"
+          class="button button-danger button-small"
+          disabled={saving}
+          onClick={resetting ? onReset : onRemove}
+        >
+          {resetting ? "Reset to built-in" : removalLabel}
+        </button>
+        <button
+          type="button"
+          class="button button-quiet button-small"
+          onClick={() => onSelect(null)}
+        >
+          Keep it
+        </button>
+      </span>
+    );
+  }
+
+  return (
+    <span class="secondary-actions push-end">
+      {origin === "override" && (
+        <button type="button" class="button button-quiet" onClick={() => onSelect("reset")}>
+          Reset to built-in
+        </button>
+      )}
+      <button type="button" class="button button-quiet" onClick={() => onSelect("remove")}>
+        {removalLabel}
+      </button>
+    </span>
+  );
+}
+
+function PracticeForm({ overview, id, detail }: FormProps) {
+  const client = useQueryClient();
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(detail));
+  const [result, setResult] = useState<SaveResult | null>(null);
+  const [confirming, setConfirming] = useState<CatalogAction | null>(null);
+
+  const saveMutation = useMutation(savePracticeMutationOptions(client));
+  const deleteMutation = useMutation(deletePracticeMutationOptions(client));
+  const resetMutation = useMutation(resetPracticeMutationOptions(client));
+
+  const saving = saveMutation.isPending || deleteMutation.isPending || resetMutation.isPending;
 
   const original = draftFrom(detail);
   const dirty = JSON.stringify(draft) !== JSON.stringify(original) || id === null;
@@ -226,228 +396,18 @@ function PracticeForm({ overview, id, detail }: FormProps) {
     });
   }
 
-  const builtIn = summary !== null && summary.origin !== "custom";
-
-  const tabValue =
-    tab.kind === "yaml"
-      ? draft.yaml
-      : tab.kind === "instructions"
-        ? draft.instructions
-        : (draft.files[tab.index]?.content ?? "");
-
-  const tabName =
-    tab.kind === "yaml"
-      ? "practice.yml"
-      : tab.kind === "instructions"
-        ? "instructions.md"
-        : `files/${draft.files[tab.index]?.path ?? ""}`;
-
-  function handleEditorKey(event: KeyboardEvent) {
-    const leaveEditor = releaseTab.current;
-    releaseTab.current = event.key === "Escape";
-
-    if (event.key !== "Tab" || event.shiftKey || leaveEditor) {
-      return;
-    }
-
-    const area = event.currentTarget;
-    if (area instanceof HTMLTextAreaElement) {
-      event.preventDefault();
-      area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
-      updateTab(area.value);
-    }
-  }
-
-  function updateTab(value: string) {
-    setDraft((previous) => {
-      if (tab.kind === "yaml") {
-        return { ...previous, yaml: value };
-      }
-
-      if (tab.kind === "instructions") {
-        return { ...previous, instructions: value };
-      }
-
-      return {
-        ...previous,
-        files: previous.files.map((file, index) =>
-          index === tab.index ? { ...file, content: value } : file,
-        ),
-      };
-    });
-  }
-
   const counts = id ? practiceCounts(overview, id) : null;
-
-  const attention = id
-    ? overview.repos
-        .map((repo) => ({ repo, state: cellState(overview, repo.fullName, id) }))
-        .filter((item) => item.state === "fail" || item.state === "unknown")
-        .toSorted((a, b) =>
-          a.state === b.state
-            ? a.repo.fullName.localeCompare(b.repo.fullName)
-            : a.state === "fail"
-              ? -1
-              : 1,
-        )
-    : [];
 
   return (
     <>
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a href={paths.practices} onClick={linkHandler(paths.practices)}>
-          Practices
-        </a>
-      </nav>
-      <header class="page-head">
-        <div>
-          <h1>{id === null ? "New practice" : (summary?.title ?? id)}</h1>
-          <p class="page-lead">
-            {id === null
-              ? "Describe what every matching repository should have. Shipshape checks it everywhere once you save."
-              : summary?.valid === false
-                ? `This practice is invalid, so it is not checked: ${summary.error ?? "unknown error"}`
-                : summary?.summary}
-          </p>
-          {summary && id !== null && (
-            <p class="origin-note">{originNote(summary, overview.catalog.repo)}</p>
-          )}
-        </div>
-      </header>
+      <PracticeHeader id={id} summary={summary} repository={overview.catalog.repo} />
 
       {counts && <Distribution counts={counts} />}
 
       <div class="editor-layout">
         <form class="editor" onSubmit={save}>
-          <div class="tabs" role="tablist" aria-label="Practice files">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.kind === "yaml"}
-              onClick={() => setTab({ kind: "yaml" })}
-            >
-              practice.yml
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.kind === "instructions"}
-              onClick={() => setTab({ kind: "instructions" })}
-            >
-              instructions.md
-            </button>
-            {draft.files.map((file, index) => (
-              <button
-                key={file.path}
-                type="button"
-                role="tab"
-                aria-selected={tab.kind === "file" && tab.index === index}
-                onClick={() => setTab({ kind: "file", index })}
-              >
-                {file.path}
-              </button>
-            ))}
-          </div>
-
-          <label class="code-field">
-            <span class="sr-only">{tabName}</span>
-            <textarea
-              class="code"
-              spellcheck={false}
-              autocomplete="off"
-              rows={Math.max(16, tabValue.split("\n").length + 2)}
-              value={tabValue}
-              placeholder={
-                tab.kind === "instructions"
-                  ? "Guidance for the agent that fixes this practice, such as what to adapt per repository."
-                  : undefined
-              }
-              onInput={(event) => updateTab(event.currentTarget.value)}
-              aria-describedby="editor-keyboard-hint"
-              onKeyDown={handleEditorKey}
-              onBlur={() => {
-                releaseTab.current = false;
-              }}
-            />
-          </label>
-
-          <p class="hint" id="editor-keyboard-hint">
-            Tab indents. Press Escape, then Tab to leave the editor.
-          </p>
-
-          <div class="file-tools">
-            {tab.kind === "file" ? (
-              <button
-                type="button"
-                class="link-button"
-                onClick={() => {
-                  setDraft((previous) => ({
-                    ...previous,
-                    files: previous.files.filter((_, index) => index !== tab.index),
-                  }));
-                  setTab({ kind: "yaml" });
-                }}
-              >
-                Remove {tabName}
-              </button>
-            ) : (
-              <span class="hint">
-                Canonical files are compared by <code>file-matches</code> checks, as{" "}
-                <code>source: files/…</code>.
-              </span>
-            )}
-            <span class="add-file">
-              <label>
-                <span class="sr-only">New file path</span>
-                <input
-                  type="text"
-                  placeholder=".github/dependabot.yml"
-                  value={newPath}
-                  onInput={(event) => setNewPath(event.currentTarget.value)}
-                />
-              </label>
-              <button
-                type="button"
-                class="button button-small"
-                disabled={
-                  !newPath.trim() || draft.files.some((file) => file.path === newPath.trim())
-                }
-                onClick={() => {
-                  const path = newPath.trim().replace(/^\/+/u, "");
-                  setDraft((previous) => ({
-                    ...previous,
-                    files: [...previous.files, { path, content: "" }],
-                  }));
-                  setTab({ kind: "file", index: draft.files.length });
-                  setNewPath("");
-                }}
-              >
-                Add file
-              </button>
-            </span>
-          </div>
-
-          <div ref={feedback} />
-          {result && !result.ok && (
-            <div class="notice notice-error" role="alert">
-              <p>{result.error}</p>
-              {result.issues.length > 0 && (
-                <ul class="issues">
-                  {result.issues.map((issue) => (
-                    <li key={`${issue.path}:${issue.message}`}>
-                      <code>{issue.path || "practice.yml"}</code> {issue.message}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          {result?.ok && (
-            <p class="notice notice-ok" role="status">
-              Saved to {overview.catalog.repo} as commit <code>{result.sha.slice(0, 7)}</code>.
-              Repositories are being checked again.
-            </p>
-          )}
+          <PracticeFiles draft={draft} setDraft={setDraft} />
+          <SaveFeedback result={result} repository={overview.catalog.repo} />
 
           <div class="editor-actions">
             <button type="submit" class="button button-primary" disabled={saving || !dirty}>
@@ -463,85 +423,21 @@ function PracticeForm({ overview, id, detail }: FormProps) {
                 Discard changes
               </button>
             )}
-            {id !== null &&
-              (confirming ? (
-                <span
-                  class="confirm"
-                  role="group"
-                  aria-label={confirming === "reset" ? "Confirm reset" : "Confirm removal"}
-                >
-                  {confirming === "reset"
-                    ? "Discard your edits and use the built-in version?"
-                    : builtIn
-                      ? `Turn off ${id}? You can turn it back on from Practices.`
-                      : `Delete ${id} from the catalog?`}
-                  <button
-                    type="button"
-                    class="button button-danger button-small"
-                    disabled={saving}
-                    onClick={confirming === "reset" ? reset : remove}
-                  >
-                    {confirming === "reset"
-                      ? "Reset to built-in"
-                      : builtIn
-                        ? "Turn off"
-                        : "Delete practice"}
-                  </button>
-                  <button
-                    type="button"
-                    class="button button-quiet button-small"
-                    onClick={() => setConfirming(null)}
-                  >
-                    Keep it
-                  </button>
-                </span>
-              ) : (
-                <span class="secondary-actions push-end">
-                  {summary?.origin === "override" && (
-                    <button
-                      type="button"
-                      class="button button-quiet"
-                      onClick={() => setConfirming("reset")}
-                    >
-                      Reset to built-in
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    class="button button-quiet"
-                    onClick={() => setConfirming("remove")}
-                  >
-                    {builtIn ? "Turn off" : "Delete practice"}
-                  </button>
-                </span>
-              ))}
+            {id !== null && (
+              <CatalogActions
+                id={id}
+                origin={summary?.origin}
+                saving={saving}
+                confirming={confirming}
+                onSelect={setConfirming}
+                onReset={reset}
+                onRemove={remove}
+              />
+            )}
           </div>
         </form>
 
-        {id !== null && (
-          <aside class="attention" aria-labelledby="attention-title">
-            <h2 id="attention-title">Needs attention</h2>
-            {attention.length === 0 ? (
-              <p class="hint">Every repository this practice applies to follows it.</p>
-            ) : (
-              <ul>
-                {attention.map(({ repo, state }) => {
-                  const href = paths.repo(repo.fullName);
-
-                  return (
-                    <li key={repo.fullName}>
-                      <StateMark state={state} label={STATE_WORDS[state]} />
-                      <a href={href} onClick={linkHandler(href)}>
-                        <span class="attention-owner">{repo.owner}/</span>
-                        {repo.name}
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </aside>
-        )}
+        {id !== null && <PracticeAttention overview={overview} id={id} />}
       </div>
     </>
   );

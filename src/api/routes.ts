@@ -35,13 +35,11 @@ const IdSchema = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
   .max(64);
 
-const SavePracticeSchema = z
-  .object({
-    yaml: z.string(),
-    instructions: z.string().nullable().optional(),
-    files: z.array(z.object({ path: z.string(), content: z.string() }).strict()).optional(),
-  })
-  .strict();
+const SavePracticeSchema = z.strictObject({
+  yaml: z.string(),
+  instructions: z.string().nullable().optional(),
+  files: z.array(z.strictObject({ path: z.string(), content: z.string() })).optional(),
+});
 
 const RefreshRepositorySchema = z
   .string()
@@ -52,14 +50,12 @@ const RefreshRepositorySchema = z
     return RepositoryCoordinatesSchema.safeParse({ owner, repo }).success;
   }, "Enter a valid repository as owner/name");
 
-const RefreshSchema = z.object({ repo: RefreshRepositorySchema.optional() }).strict();
+const RefreshSchema = z.strictObject({ repo: RefreshRepositorySchema.optional() });
 
-const PrioritiesQuerySchema = z
-  .object({
-    owner: GitHubOwnerInputSchema.optional(),
-    limit: z.coerce.number().int().min(1).max(100).optional(),
-  })
-  .strict();
+const PrioritiesQuerySchema = z.strictObject({
+  owner: GitHubOwnerInputSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
 
 interface ApiEnv {
   Bindings: AppEnv;
