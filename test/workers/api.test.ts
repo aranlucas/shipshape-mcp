@@ -960,7 +960,7 @@ function treeEntries(requests: RecordedGitRequest[]) {
     ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
   );
 
-  return gitTreeEntries(tree).map(({ path, sha }) => ({ path, sha }));
+  return gitTreeEntries(tree);
 }
 
 function commitMessage(requests: RecordedGitRequest[]) {
@@ -1044,7 +1044,7 @@ describe("built-in practices", () => {
 
     expect(response.status).toBe(200);
     const marker = treeEntries(requests).find(({ path }) => path === `practices/${id}/disabled`);
-    expect(marker?.sha).toMatch(/^blob-/u);
+    expect(marker?.content).toContain("Turned off in Shipshape.");
     expect(commitMessage(requests)).toBe(`practice(${id}): turn off built-in from dashboard`);
   });
 
@@ -1075,7 +1075,7 @@ describe("built-in practices", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(treeEntries(requests)).toEqual([
+    expect(treeEntries(requests)).toMatchObject([
       { path: "practices/husky/practice.yml", sha: null },
       { path: "practices/husky/instructions.md", sha: null },
       { path: "practices/husky/files/pre-commit", sha: null },
