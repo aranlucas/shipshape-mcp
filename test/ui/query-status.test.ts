@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { createElement, render } from "preact";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { QueryStatus, type QueryStatusProps } from "@/ui/components/query-status";
+
+afterEach(cleanup);
 
 const idle: QueryStatusProps["query"] = {
   isFetching: false,
@@ -11,10 +14,8 @@ const idle: QueryStatusProps["query"] = {
 };
 
 function renderStatus(query: Partial<QueryStatusProps["query"]>, background?: boolean) {
-  const container = document.createElement("div");
-  render(
+  const { container } = render(
     createElement(QueryStatus, { query: { ...idle, ...query }, label: "Updating…", background }),
-    container,
   );
 
   return container;

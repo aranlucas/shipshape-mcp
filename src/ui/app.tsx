@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "preact/hooks";
+import { useEffect } from "react";
 import type { OverviewResponse } from "../api/contract";
 import { ApiError } from "./api";
 import { QueryStatus } from "./components/query-status";
@@ -36,11 +36,11 @@ function Masthead({ login, overview, onRefresh, refreshing, section }: MastheadP
   const pending = overview?.sweep.pending ?? 0;
 
   return (
-    <header class="masthead">
-      <a class="wordmark" href={paths.overview} onClick={linkHandler(paths.overview)}>
+    <header className="masthead">
+      <a className="wordmark" href={paths.overview} onClick={linkHandler(paths.overview)}>
         Shipshape
       </a>
-      <nav class="primary-nav" aria-label="Sections">
+      <nav className="primary-nav" aria-label="Sections">
         <a
           href={paths.overview}
           onClick={linkHandler(paths.overview)}
@@ -56,11 +56,13 @@ function Masthead({ login, overview, onRefresh, refreshing, section }: MastheadP
           Practices
         </a>
       </nav>
-      <div class="sweep">
+      <div className="sweep">
         <span role="status">
           {overview &&
             (pending > 0 ? (
-              <span class="sweep-running">Checking… {plural(pending, "evaluation")} remaining</span>
+              <span className="sweep-running">
+                Checking… {plural(pending, "evaluation")} remaining
+              </span>
             ) : (
               <span>
                 {overview.sweep.lastCompletedAt
@@ -71,17 +73,17 @@ function Masthead({ login, overview, onRefresh, refreshing, section }: MastheadP
         </span>
         <button
           type="button"
-          class="button button-quiet button-small"
+          className="button button-quiet button-small"
           disabled={refreshing || pending > 0 || !overview}
           onClick={onRefresh}
         >
           {overview?.repos.length === 0 ? "Find my repositories" : "Check all again"}
         </button>
       </div>
-      <div class="account">
+      <div className="account">
         <span>@{login}</span>
         <form method="post" action="/app/logout">
-          <button type="submit" class="link-button">
+          <button type="submit" className="link-button">
             Sign out
           </button>
         </form>
@@ -101,7 +103,7 @@ interface PageProps {
 function Page({ route, overview, login, onRefresh, refreshing }: PageProps) {
   if (route.view === "missing") {
     return (
-      <section class="empty-state">
+      <section className="empty-state">
         <h1>There's nothing at this address</h1>
         <p>
           <a href={paths.overview} onClick={linkHandler(paths.overview)}>
@@ -163,7 +165,7 @@ export function App({ login }: AppProps) {
 
   return (
     <>
-      <a class="skip" href="#main">
+      <a className="skip" href="#main">
         Skip to content
       </a>
       <Masthead
@@ -173,13 +175,13 @@ export function App({ login }: AppProps) {
         refreshing={refreshMutation.isPending}
         section={section}
       />
-      <main id="main" class={`page page-${route.view}`}>
+      <main id="main" className={`page page-${route.view}`}>
         {error && (
-          <p class="notice notice-error" role="alert">
+          <p className="notice notice-error" role="alert">
             {error}{" "}
             <button
               type="button"
-              class="link-button"
+              className="link-button"
               onClick={() => {
                 refreshMutation.reset();
                 startTask(query.refetch());

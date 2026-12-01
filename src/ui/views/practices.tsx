@@ -19,16 +19,16 @@ export function Practices({ overview }: PracticesProps) {
 
   return (
     <>
-      <header class="page-head">
+      <header className="page-head">
         <div>
           <h1>Practices</h1>
-          <p class="page-lead">
+          <p className="page-lead">
             Built-in practices ship with Shipshape. Your edits and own practices live in{" "}
             <code>{repo}</code>; saving commits there, and every repository is checked again.
           </p>
         </div>
         <a
-          class="button button-primary"
+          className="button button-primary"
           href={paths.newPractice}
           onClick={linkHandler(paths.newPractice)}
         >
@@ -37,30 +37,34 @@ export function Practices({ overview }: PracticesProps) {
       </header>
 
       {groups.map((group) => (
-        <section key={group.kind} class="practice-group" aria-labelledby={`group-${group.kind}`}>
+        <section
+          key={group.kind}
+          className="practice-group"
+          aria-labelledby={`group-${group.kind}`}
+        >
           <h2 id={`group-${group.kind}`}>{group.label}</h2>
-          <ul class="practice-list">
+          <ul className="practice-list">
             {group.practices.map((practice) => {
               const href = paths.practice(practice.id);
               const counts = practiceCounts(overview, practice.id);
 
               return (
-                <li key={practice.id} class={practice.valid ? undefined : "is-invalid"}>
-                  <p class="practice-heading">
-                    <a href={href} onClick={linkHandler(href)} class="practice-link">
+                <li key={practice.id} className={practice.valid ? undefined : "is-invalid"}>
+                  <p className="practice-heading">
+                    <a href={href} onClick={linkHandler(href)} className="practice-link">
                       {practice.title}
                     </a>
-                    <span class={`origin origin-${practice.origin}`}>
+                    <span className={`origin origin-${practice.origin}`}>
                       {ORIGIN_LABELS[practice.origin]}
                     </span>
                   </p>
-                  <p class="practice-summary">
+                  <p className="practice-summary">
                     {practice.valid
                       ? practice.summary
                       : `This practice is invalid: ${practice.error ?? "unknown error"}`}
                   </p>
                   {practice.matchesBuiltIn && (
-                    <p class="origin-note">
+                    <p className="origin-note">
                       Your copy is identical to the built-in, so built-in updates don't reach it.{" "}
                       <a href={href} onClick={linkHandler(href)}>
                         Reset it
@@ -77,23 +81,23 @@ export function Practices({ overview }: PracticesProps) {
       ))}
 
       {disabled.length > 0 && (
-        <section class="practice-group" aria-labelledby="group-disabled">
+        <section className="practice-group" aria-labelledby="group-disabled">
           <h2 id="group-disabled">Turned off</h2>
           {turnOn.error && (
-            <p class="notice notice-error" role="alert">
+            <p className="notice notice-error" role="alert">
               {turnOn.error instanceof ApiError
                 ? turnOn.error.message
                 : "The practice couldn't be turned back on."}
             </p>
           )}
-          <ul class="practice-list">
+          <ul className="practice-list">
             {disabled.map((practice) => (
-              <li key={practice.id} class="is-off">
-                <p class="practice-heading">
-                  <span class="practice-link">{practice.title}</span>
+              <li key={practice.id} className="is-off">
+                <p className="practice-heading">
+                  <span className="practice-link">{practice.title}</span>
                   <button
                     type="button"
-                    class="button button-quiet button-small push-end"
+                    className="button button-quiet button-small push-end"
                     disabled={turnOn.isPending}
                     onClick={() => turnOn.mutate(practice.id)}
                   >
@@ -102,7 +106,7 @@ export function Practices({ overview }: PracticesProps) {
                       : "Turn back on"}
                   </button>
                 </p>
-                <p class="practice-summary">{practice.summary}</p>
+                <p className="practice-summary">{practice.summary}</p>
               </li>
             ))}
           </ul>

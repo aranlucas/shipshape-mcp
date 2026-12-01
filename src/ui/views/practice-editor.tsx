@@ -1,7 +1,5 @@
-import { parseDocument } from "yaml";
-import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import type {
   ApiErrorResponse,
   OverviewResponse,
@@ -23,6 +21,7 @@ import {
 import { originNote } from "../origin";
 import { linkHandler, navigate, paths } from "../router";
 import { practiceQuery } from "../queries";
+import { yamlId } from "../yaml-id";
 import { startTask } from "../tasks";
 import { PracticeFiles, type Draft } from "./practice-files";
 
@@ -44,29 +43,6 @@ function draftFrom(detail: PracticeDetailResponse | null): Draft {
     instructions: detail?.instructions ?? "",
     files: detail?.files.map((file) => ({ ...file })) ?? [],
   };
-}
-
-function yamlId(yaml: string): string | null {
-  const document = parseDocument(yaml);
-
-  if (document.errors.length > 0) {
-    return null;
-  }
-
-  try {
-    return (
-      z
-        .object({
-          id: z
-            .string()
-            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
-            .max(64),
-        })
-        .safeParse(document.toJS({ maxAliasCount: 20 })).data?.id ?? null
-    );
-  } catch {
-    return null;
-  }
 }
 
 type Issues = NonNullable<ApiErrorResponse["issues"]>;
@@ -91,14 +67,14 @@ export function PracticeEditor({ overview, id }: EditorProps) {
 
   if (id !== null && query.isError && !query.data) {
     return (
-      <section class="empty-state">
+      <section className="empty-state">
         <h1>
           {query.error instanceof ApiError
             ? query.error.message
             : "The practice couldn't be loaded."}
         </h1>
         <p>
-          <button type="button" class="link-button" onClick={() => startTask(query.refetch())}>
+          <button type="button" className="link-button" onClick={() => startTask(query.refetch())}>
             Try again
           </button>
         </p>
@@ -131,10 +107,10 @@ function PracticeAttention({ overview, id }: PracticeAttentionProps) {
     );
 
   return (
-    <aside class="attention" aria-labelledby="attention-title">
+    <aside className="attention" aria-labelledby="attention-title">
       <h2 id="attention-title">Needs attention</h2>
       {attention.length === 0 ? (
-        <p class="hint">Every repository this practice applies to follows it.</p>
+        <p className="hint">Every repository this practice applies to follows it.</p>
       ) : (
         <ul>
           {attention.map(({ repo, state }) => {
@@ -144,7 +120,7 @@ function PracticeAttention({ overview, id }: PracticeAttentionProps) {
               <li key={repo.fullName}>
                 <StateMark state={state} label={STATE_WORDS[state]} />
                 <a href={href} onClick={linkHandler(href)}>
-                  <span class="attention-owner">{repo.owner}/</span>
+                  <span className="attention-owner">{repo.owner}/</span>
                   {repo.name}
                 </a>
               </li>
@@ -174,10 +150,10 @@ function SaveFeedback({ result, repository }: SaveFeedbackProps) {
     <>
       <div ref={feedback} />
       {result && !result.ok && (
-        <div class="notice notice-error" role="alert">
+        <div className="notice notice-error" role="alert">
           <p>{result.error}</p>
           {result.issues.length > 0 && (
-            <ul class="issues">
+            <ul className="issues">
               {result.issues.map((issue) => (
                 <li key={`${issue.path}:${issue.message}`}>
                   <code>{issue.path || "practice.yml"}</code> {issue.message}
@@ -188,7 +164,7 @@ function SaveFeedback({ result, repository }: SaveFeedbackProps) {
         </div>
       )}
       {result?.ok && (
-        <p class="notice notice-ok" role="status">
+        <p className="notice notice-ok" role="status">
           Saved to {repository} as commit <code>{result.sha.slice(0, 7)}</code>. Repositories are
           being checked again.
         </p>
@@ -206,22 +182,24 @@ interface PracticeHeaderProps {
 function PracticeHeader({ id, summary, repository }: PracticeHeaderProps) {
   return (
     <>
-      <nav class="crumbs" aria-label="Breadcrumb">
+      <nav className="crumbs" aria-label="Breadcrumb">
         <a href={paths.practices} onClick={linkHandler(paths.practices)}>
           Practices
         </a>
       </nav>
-      <header class="page-head">
+      <header className="page-head">
         <div>
           <h1>{id === null ? "New practice" : (summary?.title ?? id)}</h1>
-          <p class="page-lead">
+          <p className="page-lead">
             {id === null
               ? "Describe what every matching repository should have. Shipshape checks it everywhere once you save."
               : summary?.valid === false
                 ? `This practice is invalid, so it is not checked: ${summary.error ?? "unknown error"}`
                 : summary?.summary}
           </p>
-          {summary && id !== null && <p class="origin-note">{originNote(summary, repository)}</p>}
+          {summary && id !== null && (
+            <p className="origin-note">{originNote(summary, repository)}</p>
+          )}
         </div>
       </header>
     </>
@@ -257,7 +235,7 @@ function CatalogActions({
 
     return (
       <span
-        class="confirm"
+        className="confirm"
         role="group"
         aria-label={resetting ? "Confirm reset" : "Confirm removal"}
       >
@@ -268,7 +246,7 @@ function CatalogActions({
             : `Delete ${id} from the catalog?`}
         <button
           type="button"
-          class="button button-danger button-small"
+          className="button button-danger button-small"
           disabled={saving}
           onClick={resetting ? onReset : onRemove}
         >
@@ -276,7 +254,7 @@ function CatalogActions({
         </button>
         <button
           type="button"
-          class="button button-quiet button-small"
+          className="button button-quiet button-small"
           onClick={() => onSelect(null)}
         >
           Keep it
@@ -286,13 +264,13 @@ function CatalogActions({
   }
 
   return (
-    <span class="secondary-actions push-end">
+    <span className="secondary-actions push-end">
       {origin === "override" && (
-        <button type="button" class="button button-quiet" onClick={() => onSelect("reset")}>
+        <button type="button" className="button button-quiet" onClick={() => onSelect("reset")}>
           Reset to built-in
         </button>
       )}
-      <button type="button" class="button button-quiet" onClick={() => onSelect("remove")}>
+      <button type="button" className="button button-quiet" onClick={() => onSelect("remove")}>
         {removalLabel}
       </button>
     </span>
@@ -315,7 +293,7 @@ function PracticeForm({ overview, id, detail }: FormProps) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(original) || id === null;
   const summary = overview.practices.find((item) => item.id === id) ?? detail?.practice ?? null;
 
-  function save(event: Event) {
+  function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const target = id ?? yamlId(draft.yaml);
 
@@ -404,19 +382,19 @@ function PracticeForm({ overview, id, detail }: FormProps) {
 
       {counts && <Distribution counts={counts} />}
 
-      <div class="editor-layout">
-        <form class="editor" onSubmit={save}>
+      <div className="editor-layout">
+        <form className="editor" onSubmit={save}>
           <PracticeFiles draft={draft} setDraft={setDraft} />
           <SaveFeedback result={result} repository={overview.catalog.repo} />
 
-          <div class="editor-actions">
-            <button type="submit" class="button button-primary" disabled={saving || !dirty}>
+          <div className="editor-actions">
+            <button type="submit" className="button button-primary" disabled={saving || !dirty}>
               {saving ? "Saving…" : id === null ? "Add practice" : "Save practice"}
             </button>
             {id !== null && (
               <button
                 type="button"
-                class="button button-quiet"
+                className="button button-quiet"
                 disabled={saving || !dirty}
                 onClick={() => setDraft(original)}
               >

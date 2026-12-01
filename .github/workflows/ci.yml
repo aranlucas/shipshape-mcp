@@ -39,10 +39,13 @@ jobs:
       - name: Demonstrate audit regressions against pre-fix source
         shell: bash
         run: |
-          git fetch --no-tags origin 62172464551c6a9b51480829200c808fc1031317
-          files=(src/github/catalog-write.ts src/web/routes.ts src/ui/views/practice-editor.tsx)
-          trap 'git restore --source=HEAD -- "${files[@]}"' EXIT
-          git restore --source=62172464551c6a9b51480829200c808fc1031317 -- "${files[@]}"
+          base=62172464551c6a9b51480829200c808fc1031317
+          git fetch --no-tags origin "$base"
+          files=(src/github/catalog-write.ts src/web/routes.ts)
+          trap 'git restore --source=HEAD -- "${files[@]}" src/ui/yaml-id.ts' EXIT
+          git restore --source="$base" -- "${files[@]}"
+          # Run the original YAML reader with the current dashboard renderer.
+          git show "$base:src/ui/views/practice-editor.tsx" | sed -n '/^function yamlId(/,/^}/p' | sed '1s/^/export /' > src/ui/yaml-id.ts
           set +e
           pnpm exec vitest run test/workers/catalog-write.test.ts test/web.test.ts test/ui/practice-editor.test.ts -t 'commits an update through|creates a practice without deleting|creates a practice using a valid YAML ID|refuses unsafe authenticated API requests' --reporter=json --outputFile=/tmp/audit-before.json
           result=$?

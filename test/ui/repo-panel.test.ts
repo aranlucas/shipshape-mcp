@@ -5,8 +5,8 @@ import {
   QueryClientProvider,
   type QueryClient,
 } from "@tanstack/react-query";
-import { createElement, render } from "preact";
-import { act } from "preact/test-utils";
+import { createElement } from "react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OverviewResponse, RepoDetailResponse, RepoSummary } from "@/api/contract";
 import { api, ApiError } from "@/ui/api";
@@ -115,8 +115,8 @@ beforeEach(() => {
   document.body.replaceChildren(container);
 });
 
-afterEach(async () => {
-  await act(() => render(null, container));
+afterEach(() => {
+  cleanup();
   client.clear();
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
@@ -127,12 +127,10 @@ afterEach(async () => {
 });
 
 async function mount() {
-  await act(() => {
-    render(
-      createElement(QueryClientProvider, { client }, createElement(App, { login: "aranlucas" })),
-      container,
-    );
-  });
+  render(
+    createElement(QueryClientProvider, { client }, createElement(App, { login: "aranlucas" })),
+    { container },
+  );
   await flushQueries();
   await flushQueries();
 }
@@ -181,9 +179,8 @@ describe("repository panel during overview polling", () => {
     }
 
     section.open = true;
-    await act(() => {
-      filter.value = "vienna";
-      filter.dispatchEvent(new Event("input", { bubbles: true }));
+    act(() => {
+      fireEvent.input(filter, { target: { value: "vienna" } });
       refresh.click();
     });
     await flushQueries();
@@ -201,7 +198,7 @@ describe("repository panel during overview polling", () => {
     expect(filter.value).toBe("vienna");
     expect(check).not.toHaveBeenCalled();
 
-    await act(() => {
+    act(() => {
       nextDetail.resolve(detail(vienna, "Updated check", "2026-10-15T13:00:00Z"));
     });
     await flushQueries();
@@ -216,7 +213,7 @@ describe("repository panel during overview polling", () => {
       [other.fullName]: { lint: cell },
     });
     expect(client.getQueryData(repoQuery(other.owner, other.name).queryKey)).toBe(otherDetail);
-    await act(() => navigate("/app/repos/aranlucas/other"));
+    act(() => navigate("/app/repos/aranlucas/other"));
     await flushQueries();
     expect(container.textContent).toContain("Other check");
     expect(repoRequest).toHaveBeenCalledTimes(2);
@@ -233,8 +230,8 @@ describe("repository panel during overview polling", () => {
       onlineManager.setOnline(false);
       onlineManager.setOnline(true);
     });
-    await act(() => navigate("/app"));
-    await act(() => navigate("/app/repos/aranlucas/vienna-travel"));
+    act(() => navigate("/app"));
+    act(() => navigate("/app/repos/aranlucas/vienna-travel"));
     await flushQueries();
     expect(overviewRequest).toHaveBeenCalledTimes(1);
     expect(repoRequest).toHaveBeenCalledTimes(1);
@@ -278,7 +275,7 @@ describe("repository panel during overview polling", () => {
     await poll();
     expect(overviewRequest).toHaveBeenCalledTimes(1);
 
-    await act(() => {
+    act(() => {
       const button = [...container.querySelectorAll(".panel button")].find(
         (item) => item.textContent === "Check again",
       );
@@ -304,7 +301,7 @@ describe("repository panel during overview polling", () => {
     vi.spyOn(api, "overview").mockResolvedValue(overview(0));
     vi.spyOn(api, "repo").mockResolvedValue(detail());
     await mount();
-    await act(() => {
+    act(() => {
       const button = [...container.querySelectorAll("button")].find(
         (item) => item.textContent === "Check all again",
       );
@@ -539,7 +536,7 @@ describe("repository panel during overview polling", () => {
     const repoRequest = vi.spyOn(api, "repo").mockReturnValue(pending.promise);
     await mount();
     await poll();
-    await act(() => navigate("/app"));
+    act(() => navigate("/app"));
 
     await act(async () => {
       pending.resolve(detail());
@@ -636,7 +633,7 @@ describe("repository panel during overview polling", () => {
     await mount();
     await poll();
     await poll();
-    await act(() => navigate("/app/repos/aranlucas/other"));
+    act(() => navigate("/app/repos/aranlucas/other"));
     expect(container.textContent).not.toContain("Original check");
     expect(container.textContent).toContain("Loading checks…");
 

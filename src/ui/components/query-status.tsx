@@ -21,7 +21,7 @@ export function QueryStatus({ query, label, background = false }: QueryStatusPro
   }
 
   return (
-    <p class="loading" role="status">
+    <p className="loading" role="status">
       {query.isPaused
         ? "Waiting for a connection…"
         : query.failureCount > 0

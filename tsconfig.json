@@ -15,12 +15,10 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node", "vitest/globals", "@cloudflare/vitest-plugin/types"],
     "paths": {
-      "react": ["./node_modules/preact/compat"],
       "@/*": ["./src/*"],
       "@test/*": ["./test/*"]
     },
-    "jsx": "react-jsx",
-    "jsxImportSource": "preact"
+    "jsx": "react-jsx"
   },
   "include": [
     "src",

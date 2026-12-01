@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { createElement, render } from "preact";
-import { act } from "preact/test-utils";
+import { createElement } from "react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogWriteResponse } from "@/api/contract";
 import { api, ApiError } from "@/ui/api";
@@ -36,8 +36,8 @@ beforeEach(() => {
   });
 });
 
-afterEach(async () => {
-  await act(() => render(null, container));
+afterEach(() => {
+  cleanup();
   client.clear();
   container.remove();
   vi.restoreAllMocks();
@@ -52,12 +52,10 @@ async function flushQueries() {
 }
 
 async function mount() {
-  await act(() => {
-    render(
-      createElement(QueryClientProvider, { client }, createElement(App, { login: "aranlucas" })),
-      container,
-    );
-  });
+  render(
+    createElement(QueryClientProvider, { client }, createElement(App, { login: "aranlucas" })),
+    { container },
+  );
   await flushQueries();
   await flushQueries();
 }
@@ -72,16 +70,12 @@ function yamlArea(): HTMLTextAreaElement {
   return area;
 }
 
-async function editYaml(value: string) {
-  await act(() => {
-    const area = yamlArea();
-    area.value = value;
-    area.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+function editYaml(value: string) {
+  fireEvent.input(yamlArea(), { target: { value } });
 }
 
 async function clickButton(label: string) {
-  await act(() => {
+  act(() => {
     const button = [...container.querySelectorAll("button")].find(
       (item) => item.textContent === label,
     );
@@ -107,7 +101,7 @@ describe("practice editor queries and mutations", () => {
     area.setSelectionRange(0, 0);
     const original = area.value;
     const indent = tabKeyDown();
-    await act(() => {
+    act(() => {
       area.dispatchEvent(indent);
     });
     expect(indent.defaultPrevented).toBe(true);
@@ -131,9 +125,9 @@ describe("practice editor queries and mutations", () => {
     vi.spyOn(api, "savePractice").mockReturnValue(saved);
     client.setQueryData(["unrelated"], { value: "unaffected" });
     await mount();
-    await editYaml("id: new-practice\n");
+    editYaml("id: new-practice\n");
     await clickButton("Add practice");
-    await act(() => navigate("/app"));
+    act(() => navigate("/app"));
 
     await act(async () => {
       complete({ catalogSha: "b".repeat(40) });
@@ -156,7 +150,7 @@ describe("practice editor queries and mutations", () => {
     await mount();
     await clickButton("Turn off");
     await clickButton("Turn off");
-    await act(() => navigate("/app"));
+    act(() => navigate("/app"));
 
     await act(async () => {
       complete({ catalogSha: "b".repeat(40) });
@@ -189,7 +183,7 @@ describe("practice editor queries and mutations", () => {
 
     await mount();
     expect(api.practice).not.toHaveBeenCalled();
-    await editYaml("id: new-practice\n");
+    editYaml("id: new-practice\n");
     await clickButton("Add practice");
     expect(save).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe("/app/practices/new-practice");
@@ -206,7 +200,7 @@ describe("practice editor queries and mutations", () => {
         .mockRejectedValue(new ApiError("Synthetic failure", 500));
 
       await mount();
-      await editYaml(yaml);
+      editYaml(yaml);
       await clickButton("Add practice");
       expect(save).toHaveBeenCalledWith("new-practice", expect.objectContaining({ yaml }));
     },
@@ -215,7 +209,7 @@ describe("practice editor queries and mutations", () => {
   it("preserves an unsaved draft when the cached practice refetches", async () => {
     await mount();
     const draft = `${yamlArea().value}\n# Unsaved local edit\n`;
-    await editYaml(draft);
+    editYaml(draft);
     await act(async () => {
       await client.invalidateQueries({ queryKey: practiceQuery(PRACTICE_ID).queryKey });
     });
@@ -226,8 +220,8 @@ describe("practice editor queries and mutations", () => {
 
   it("loads a different practice's draft after navigation", async () => {
     await mount();
-    await editYaml("id: local-draft");
-    await act(() => navigate("/app/practices/oxforge-lint-format"));
+    editYaml("id: local-draft");
+    act(() => navigate("/app/practices/oxforge-lint-format"));
     await flushQueries();
     expect(yamlArea().value).toContain("id: oxforge-lint-format");
     expect(yamlArea().value).not.toContain("local-draft");
@@ -248,7 +242,7 @@ describe("practice editor queries and mutations", () => {
 
     await mount();
     const yaml = `${yamlArea().value}\n# Saved edit\n`;
-    await editYaml(yaml);
+    editYaml(yaml);
     await clickButton("Save practice");
     expect(save).toHaveBeenCalledTimes(1);
     expect(save.mock.calls[0]?.[1].yaml).toBe(yaml);
@@ -265,7 +259,7 @@ describe("practice editor queries and mutations", () => {
       ]),
     );
     await mount();
-    await editYaml("id: invalid-draft");
+    editYaml("id: invalid-draft");
     await clickButton("Save practice");
     expect(yamlArea().value).toBe("id: invalid-draft");
     expect(container.textContent).toContain("Practice is invalid");

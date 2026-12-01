@@ -290,10 +290,6 @@ function gitDataFetch() {
       });
     }
 
-    if (outboundRequest.method === "POST" && path === "/repos/aranlucas/practices/git/blobs") {
-      return Response.json({ sha: `blob-${requests.length}` });
-    }
-
     if (outboundRequest.method === "POST" && path === "/repos/aranlucas/practices/git/trees") {
       return Response.json({ sha: "n".repeat(40) });
     }
@@ -590,9 +586,6 @@ describe("dashboard API", () => {
 
     expect(writeMethods).toEqual([
       "POST /app/installations/1/access_tokens",
-      "POST /repos/aranlucas/practices/git/blobs",
-      "POST /repos/aranlucas/practices/git/blobs",
-      "POST /repos/aranlucas/practices/git/blobs",
       "POST /repos/aranlucas/practices/git/trees",
       "POST /repos/aranlucas/practices/git/commits",
       "PATCH /repos/aranlucas/practices/git/refs/heads/main",

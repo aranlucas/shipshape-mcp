@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "preact/compat";
+import { useSyncExternalStore, type MouseEvent } from "react";
 
 import { parseRoute, type Route } from "../dashboard-routes";
 
@@ -38,7 +38,7 @@ export function useRoute(): Route {
 
 /** Same-origin links navigate in place; modified clicks keep browser behavior. */
 export function linkHandler(path: string) {
-  return (event: MouseEvent) => {
+  return (event: MouseEvent<HTMLAnchorElement>) => {
     if (
       event.defaultPrevented ||
       event.button !== 0 ||

@@ -154,6 +154,7 @@ function gitDataFetch(options: GitDataOptions = {}) {
       });
     }
 
+    // The historical pre-fix writer in the CI regression check posts individual blobs.
     if (request.method === "POST" && path === "/repos/aranlucas/practices/git/blobs") {
       return jsonResponse(url, { sha: `blob-${requests.length}` });
     }
@@ -223,7 +224,7 @@ describe("catalog write allowlist and Git Data commits", () => {
     const entries = gitTreeEntries(tree);
 
     expect(entries.map((entry) => entry.path)).toEqual(["practices/new-practice/practice.yml"]);
-    expect(entries[0]?.sha).toBeTruthy();
+    expect(entries[0]?.content).toBe("id: new-practice\n");
   });
 
   it("commits an update through Git Data in order and never forces the ref", async () => {
@@ -239,32 +240,6 @@ describe("catalog write allowlist and Git Data commits", () => {
     });
 
     expect(sha).toBe(nextCommitSha);
-    expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
-      "POST /app/installations/1/access_tokens",
-      "GET /repos/aranlucas/practices",
-      "GET /repos/aranlucas/practices/git/ref/heads/main",
-      `GET /repos/aranlucas/practices/git/commits/${baseSha}`,
-      `GET /repos/aranlucas/practices/git/trees/${baseTreeSha}`,
-      "POST /repos/aranlucas/practices/git/blobs",
-      "POST /repos/aranlucas/practices/git/blobs",
-      "POST /repos/aranlucas/practices/git/blobs",
-      "POST /repos/aranlucas/practices/git/trees",
-      "POST /repos/aranlucas/practices/git/commits",
-      "PATCH /repos/aranlucas/practices/git/refs/heads/main",
-    ]);
-
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    expect(tree?.body).toMatchObject({ base_tree: baseTreeSha });
-    expect(gitTreeEntries(tree)).toContainEqual(
-      expect.objectContaining({
-        path: "practices/husky/files/pre-commit",
-        type: "blob",
-        mode: "100644",
-      }),
-    );
 
     const commit = requests.find(
       ({ method, path }) => method === "POST" && path.endsWith("/git/commits"),
@@ -275,6 +250,43 @@ describe("catalog write allowlist and Git Data commits", () => {
       tree: nextTreeSha,
       parents: [baseSha],
     });
+
+    expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      "POST /app/installations/1/access_tokens",
+      "GET /repos/aranlucas/practices",
+      "GET /repos/aranlucas/practices/git/ref/heads/main",
+      `GET /repos/aranlucas/practices/git/commits/${baseSha}`,
+      `GET /repos/aranlucas/practices/git/trees/${baseTreeSha}`,
+      "POST /repos/aranlucas/practices/git/trees",
+      "POST /repos/aranlucas/practices/git/commits",
+      "PATCH /repos/aranlucas/practices/git/refs/heads/main",
+    ]);
+
+    const tree = requests.find(
+      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
+    );
+
+    expect(tree?.body).toMatchObject({ base_tree: baseTreeSha });
+    expect(gitTreeEntries(tree)).toEqual([
+      {
+        path: "practices/husky/practice.yml",
+        type: "blob",
+        mode: "100644",
+        content: "version: 1\nid: husky\n",
+      },
+      {
+        path: "practices/husky/instructions.md",
+        type: "blob",
+        mode: "100644",
+        content: "Use the hook.",
+      },
+      {
+        path: "practices/husky/files/pre-commit",
+        type: "blob",
+        mode: "100644",
+        content: "#!/bin/sh\n",
+      },
+    ]);
 
     const ref = requests.find(
       ({ method, path }) => method === "PATCH" && path.endsWith("/git/refs/heads/main"),
@@ -331,12 +343,12 @@ describe("catalog write allowlist and Git Data commits", () => {
     const entries = gitTreeEntries(tree);
 
     const marker = entries.find(({ path }) => path === "practices/husky/disabled");
-    expect(marker?.sha).toMatch(/^blob-/u);
+    expect(marker?.content).toContain("Turned off in Shipshape.");
     expect(entries.map(({ path, sha }) => ({ path, sha }))).toEqual([
       { path: "practices/husky/practice.yml", sha: null },
       { path: "practices/husky/instructions.md", sha: null },
       { path: "practices/husky/files/pre-commit", sha: null },
-      { path: "practices/husky/disabled", sha: marker?.sha },
+      { path: "practices/husky/disabled", sha: undefined },
     ]);
 
     const commit = requests.find(
@@ -382,7 +394,7 @@ describe("catalog write allowlist and Git Data commits", () => {
 
     expect(entries).toHaveLength(1);
     expect(entries[0]?.path).toBe("practices/husky/practice.yml");
-    expect(entries[0]?.sha).toMatch(/^blob-/u);
+    expect(entries[0]?.content).toBe("version: 1\nid: husky\n");
   }, 15_000);
 
   it("cleans up replaced nested files without emitting directory entries", async () => {

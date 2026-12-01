@@ -2,7 +2,8 @@ import { z } from "zod";
 
 const GitTreeEntrySchema = z.object({
   path: z.string(),
-  sha: z.string().nullable(),
+  sha: z.string().nullable().optional(),
+  content: z.string().optional(),
   mode: z.string().optional(),
   type: z.string().optional(),
 });

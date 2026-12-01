@@ -1,8 +1,13 @@
+import type { CSSProperties } from "react";
 import type { OverviewResponse, PracticeSummary } from "../../api/contract";
 import { STATE_WORDS, plural } from "../format";
 import { cellState, repoGaps, type RepoTally } from "../model";
 import { linkHandler, paths } from "../router";
 import { StateMark } from "./state-mark";
+
+interface RepoGridStyle extends CSSProperties {
+  "--practices": number;
+}
 
 interface RepoListProps {
   overview: OverviewResponse;
@@ -38,11 +43,11 @@ function RepoNote({ overview, tally }: RepoNoteProps) {
 
   if (gaps.behind.length === 0 && gaps.unknown.length === 0) {
     if (!tally.checked) {
-      return <p class="repo-note">Not fully checked yet</p>;
+      return <p className="repo-note">Not fully checked yet</p>;
     }
 
     return (
-      <p class="repo-note">
+      <p className="repo-note">
         {tally.applies === 0
           ? "No practices apply"
           : `Follows ${tally.applies === 1 ? "the one practice" : `all ${tally.applies} practices`} that apply`}
@@ -51,8 +56,10 @@ function RepoNote({ overview, tally }: RepoNoteProps) {
   }
 
   return (
-    <p class="repo-note">
-      {gaps.behind.length > 0 && <span class="note-behind">Behind on {titles(gaps.behind)}. </span>}
+    <p className="repo-note">
+      {gaps.behind.length > 0 && (
+        <span className="note-behind">Behind on {titles(gaps.behind)}. </span>
+      )}
       {gaps.unknown.length > 0 &&
         (gaps.behind.length > 0 ? (
           <span>Couldn't check {plural(gaps.unknown.length, "other practice")}.</span>
@@ -68,17 +75,19 @@ function RepoNote({ overview, tally }: RepoNoteProps) {
  * strip with one mark per practice in the same order as the practice list.
  */
 export function RepoList({ overview, practices, groups, selected, highlight }: RepoListProps) {
+  const style: RepoGridStyle = { "--practices": practices.length };
+
   return (
-    <div class="repo-groups" style={{ "--practices": practices.length }}>
+    <div className="repo-groups" style={style}>
       {groups.map((group) => (
-        <section key={group.owner} class="owner" aria-labelledby={`owner-${group.owner}`}>
-          <h2 id={`owner-${group.owner}`} class="owner-head">
-            <span class="owner-name">{group.owner}</span>
-            <span class="owner-count">
+        <section key={group.owner} className="owner" aria-labelledby={`owner-${group.owner}`}>
+          <h2 id={`owner-${group.owner}`} className="owner-head">
+            <span className="owner-name">{group.owner}</span>
+            <span className="owner-count">
               {plural(group.tallies.length, "repository", "repositories")}
             </span>
           </h2>
-          <ul class="repos">
+          <ul className="repos">
             {group.tallies.map((tally) => {
               const { repo } = tally;
               const href = paths.repo(repo.fullName);
@@ -88,14 +97,14 @@ export function RepoList({ overview, practices, groups, selected, highlight }: R
                   <a
                     href={href}
                     aria-label={repo.name}
-                    class={`repo${selected === repo.fullName ? " is-selected" : ""}`}
+                    className={`repo${selected === repo.fullName ? " is-selected" : ""}`}
                     onClick={linkHandler(href)}
                   >
-                    <div class="repo-main">
-                      <span class="repo-link">{repo.name}</span>
+                    <div className="repo-main">
+                      <span className="repo-link">{repo.name}</span>
                       {repo.private && (
                         <svg
-                          class="lock"
+                          className="lock"
                           viewBox="0 0 12 12"
                           width="11"
                           height="11"
@@ -107,18 +116,18 @@ export function RepoList({ overview, practices, groups, selected, highlight }: R
                         </svg>
                       )}
                       {(repo.fork || repo.archived) && (
-                        <span class="repo-flag">{repo.fork ? "fork" : "archived"}</span>
+                        <span className="repo-flag">{repo.fork ? "fork" : "archived"}</span>
                       )}
                       <RepoNote overview={overview} tally={tally} />
                     </div>
-                    <span class="repo-behind">
+                    <span className="repo-behind">
                       {tally.behind > 0 && (
                         <span aria-label={`Behind on ${plural(tally.behind, "practice")}`}>
                           {tally.behind}
                         </span>
                       )}
                     </span>
-                    <span class="marks">
+                    <span className="marks">
                       {practices.map((practice, index) => {
                         const state = cellState(overview, repo.fullName, practice.id);
 
@@ -128,7 +137,7 @@ export function RepoList({ overview, practices, groups, selected, highlight }: R
                         return (
                           <span
                             key={practice.id}
-                            class={`mark-slot${firstSettings ? " group-start" : ""}${highlight === practice.id ? " is-highlighted" : ""}`}
+                            className={`mark-slot${firstSettings ? " group-start" : ""}${highlight === practice.id ? " is-highlighted" : ""}`}
                             title={`${practice.title}: ${STATE_WORDS[state]}`}
                           >
                             <StateMark

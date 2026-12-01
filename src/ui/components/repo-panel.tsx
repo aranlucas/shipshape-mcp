@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef } from "react";
 import type {
   CheckResult,
   OverviewResponse,
@@ -127,9 +127,9 @@ function FileComparison({ check }: CheckProps) {
   }
 
   return (
-    <details class="compare">
+    <details className="compare">
       <summary>Compare with the catalog copy</summary>
-      <div class="compare-panes">
+      <div className="compare-panes">
         <figure>
           <figcaption>Catalog</figcaption>
           <pre>{check.expected}</pre>
@@ -148,19 +148,19 @@ function PracticeEntry({ entry, repo }: PracticeEntryProps) {
   const href = paths.practice(practice.id);
 
   return (
-    <li class={`entry entry-${result.state}`}>
-      <div class="entry-head">
+    <li className={`entry entry-${result.state}`}>
+      <div className="entry-head">
         <StateMark state={result.checkedAt ? result.state : "pending"} loading={result.retrying} />
-        <a href={href} onClick={linkHandler(href)} class="entry-title">
+        <a href={href} onClick={linkHandler(href)} className="entry-title">
           {practice.title}
         </a>
       </div>
       {result.retrying && (
-        <p class="loading" role="status">
+        <p className="loading" role="status">
           Retrying unavailable checks…
         </p>
       )}
-      <p class="entry-evidence">
+      <p className="entry-evidence">
         {result.checkedAt
           ? `Checked ${timeAgo(result.checkedAt)}`
           : "Not checked against the current catalog yet"}
@@ -168,14 +168,14 @@ function PracticeEntry({ entry, repo }: PracticeEntryProps) {
         {practice.kind === "settings" && result.checkedAt && " · live settings at check time"}
       </p>
       {result.state === "not_applicable" && (
-        <p class="entry-evidence">Outside this practice’s repository applicability rules.</p>
+        <p className="entry-evidence">Outside this practice’s repository applicability rules.</p>
       )}
       {checks.length > 0 && (
-        <ul class="checks">
+        <ul className="checks">
           {checks.map((check) => (
-            <li key={check.label} class={`check check-${check.state}`}>
-              <span class="check-label">{check.label}</span>
-              <span class="check-outcome">
+            <li key={check.label} className={`check check-${check.state}`}>
+              <span className="check-label">{check.label}</span>
+              <span className="check-outcome">
                 {check.state === "pass" ? (check.detail ?? "Check passed.") : outcome(check)}
               </span>
               {evidenceLink(repo, entry.headSha, check) && (
@@ -193,7 +193,7 @@ function PracticeEntry({ entry, repo }: PracticeEntryProps) {
         </ul>
       )}
       {result.state === "fail" && (
-        <a class="button button-small" href={href} onClick={linkHandler(href)}>
+        <a className="button button-small" href={href} onClick={linkHandler(href)}>
           View practice and fix instructions
         </a>
       )}
@@ -213,25 +213,25 @@ function RepositoryChecks({ detail }: RepositoryChecksProps) {
   return (
     <>
       {retrying > 0 && (
-        <p class="loading" role="status">
+        <p className="loading" role="status">
           Retrying {plural(retrying, "unavailable practice")}. Results will appear automatically.
         </p>
       )}
       {neverChecked && (
-        <p class="notice">
+        <p className="notice">
           Shipshape hasn't checked this repository yet. Use Check again to queue it now.
         </p>
       )}
 
       {sections.map((section) => (
-        <section key={section.state} class="panel-section">
+        <section key={section.state} className="panel-section">
           {section.open ? (
             <>
               <h3>
                 {STATE_WORDS[section.state]}{" "}
-                <span class="section-count">{section.entries.length}</span>
+                <span className="section-count">{section.entries.length}</span>
               </h3>
-              <ul class="entries">
+              <ul className="entries">
                 {section.entries.map((entry) => (
                   <PracticeEntry key={entry.practice.id} entry={entry} repo={detail.repo} />
                 ))}
@@ -241,9 +241,9 @@ function RepositoryChecks({ detail }: RepositoryChecksProps) {
             <details>
               <summary>
                 {STATE_WORDS[section.state]}{" "}
-                <span class="section-count">{section.entries.length}</span>
+                <span className="section-count">{section.entries.length}</span>
               </summary>
-              <ul class="entries">
+              <ul className="entries">
                 {section.entries.map((entry) => (
                   <PracticeEntry key={entry.practice.id} entry={entry} repo={detail.repo} />
                 ))}
@@ -254,7 +254,7 @@ function RepositoryChecks({ detail }: RepositoryChecksProps) {
       ))}
 
       {sections.some((section) => section.state === "fail") && (
-        <p id="fix-note" class="panel-foot">
+        <p id="fix-note" className="panel-foot">
           Fix instructions come from your current catalog. These checks are read-only; changes are
           made through a separately reviewed pull request.
         </p>
@@ -342,26 +342,26 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
     <>
       <button
         type="button"
-        class="scrim"
+        className="scrim"
         aria-label="Close repository panel"
         tabIndex={-1}
         onClick={close}
       />
-      <aside class="panel" aria-labelledby="panel-title">
-        <header class="panel-head">
+      <aside className="panel" aria-labelledby="panel-title">
+        <header className="panel-head">
           <div>
-            <p class="panel-owner">{owner}</p>
+            <p className="panel-owner">{owner}</p>
             <h2 id="panel-title" ref={heading} tabIndex={-1}>
               {name}
             </h2>
           </div>
-          <button type="button" class="button button-quiet" onClick={close}>
+          <button type="button" className="button button-quiet" onClick={close}>
             Close
           </button>
         </header>
 
         {repo && (
-          <dl class="facts">
+          <dl className="facts">
             <div>
               <dt>Visibility</dt>
               <dd>{repo.private ? "Private" : "Public"}</dd>
@@ -381,15 +381,15 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
           </dl>
         )}
 
-        <div class="panel-actions">
+        <div className="panel-actions">
           {repo && (
-            <a class="button button-quiet" href={repo.url} target="_blank" rel="noreferrer">
+            <a className="button button-quiet" href={repo.url} target="_blank" rel="noreferrer">
               Open on GitHub
             </a>
           )}
           <button
             type="button"
-            class="button button-quiet"
+            className="button button-quiet"
             disabled={query.isFetching}
             onClick={() => startTask(reload())}
             title="Load the latest stored results for this repository"
@@ -398,7 +398,7 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
           </button>
           <button
             type="button"
-            class="button button-quiet"
+            className="button button-quiet"
             disabled={refreshing}
             onClick={() => onRefresh(fullName)}
           >
@@ -407,9 +407,13 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
         </div>
 
         {error && (
-          <p class="notice notice-error" role="alert">
+          <p className="notice notice-error" role="alert">
             {error}{" "}
-            <button type="button" class="link-button" onClick={() => startTask(query.refetch())}>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => startTask(query.refetch())}
+            >
               Try again
             </button>
           </p>
