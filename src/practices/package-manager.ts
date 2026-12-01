@@ -3,6 +3,7 @@ import { invokesShellCommand } from "./shell-command";
 import { ConfigObjectSchema, type ConfigValue } from "./config-value";
 import type { CheckOutcome } from "./checks/result";
 import { readConfigFile } from "./repository-files";
+import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
 
 const Manifest = z.object({
@@ -11,22 +12,10 @@ const Manifest = z.object({
   scripts: z.record(z.string(), z.string()).optional(),
 });
 
-const ACTION_FILE = /(?:^|\/)action\.ya?ml$/u;
-
-const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
-
 // Recognizes explicit commands, including common env/exec wrappers and shell lists.
 // This is static evidence; arbitrary scripts and computed commands are not executed.
 const NPM_COMMAND =
   /^\s*(?:(?:env|command|exec|if|then|do|sudo|cross-env|corepack)\s+|[A-Za-z_]\w*=\S+\s+)*(?:npm|npx|"npm"|"npx"|'npm'|'npx')(?=\s|$)/u;
-
-function manifestPath(path: string): boolean {
-  return path === "package.json" || path.endsWith("/package.json");
-}
-
-function actionPath(path: string): boolean {
-  return ACTION_FILE.test(path) || WORKFLOW_FILE.test(path);
-}
 
 function namedStrings(value: ConfigValue, name: string): string[] {
   if (Array.isArray(value)) {
@@ -47,7 +36,7 @@ function namedStrings(value: ConfigValue, name: string): string[] {
 }
 
 function inspectFile(snapshot: RepoSnapshot, path: string, setupOnly: boolean): CheckOutcome {
-  const file = readConfigFile(snapshot, path, manifestPath(path) ? "json" : "yaml");
+  const file = readConfigFile(snapshot, path, isPackageManifestPath(path) ? "json" : "yaml");
 
   if (file.status !== "available") {
     return {
@@ -57,7 +46,7 @@ function inspectFile(snapshot: RepoSnapshot, path: string, setupOnly: boolean): 
     };
   }
 
-  if (manifestPath(path)) {
+  if (isPackageManifestPath(path)) {
     const manifest = Manifest.safeParse(file.value);
 
     if (!manifest.success) {
@@ -129,7 +118,9 @@ function inspectPolicy(snapshot: RepoSnapshot, setupOnly: boolean): CheckOutcome
   }
 
   const inspections = paths.flatMap((path) =>
-    actionPath(path) || (!setupOnly && manifestPath(path))
+    isActionManifestPath(path) ||
+    isWorkflowPath(path) ||
+    (!setupOnly && isPackageManifestPath(path))
       ? [inspectFile(snapshot, path, setupOnly)]
       : [],
   );

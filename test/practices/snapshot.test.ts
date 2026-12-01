@@ -512,6 +512,9 @@ describe("semantic lint snapshot collection", () => {
         content: "runs:\n  using: composite\n  steps:\n    - uses: pnpm/action-setup@v6\n",
       },
       "scripts/unrelated.js": { content: "throw new Error('never execute')" },
+      "apps/web/not-package.json": { content: '{"scripts":{"test":"npm test"}}' },
+      ".github/workflows/examples/ci.yaml": { content: "jobs: [" },
+      "tooling/setup/not-action.yaml": { content: "runs: [" },
     };
 
     const { client, calls } = snapshotClient({ treePaths: Object.keys(contents), contents });

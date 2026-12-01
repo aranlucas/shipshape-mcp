@@ -3,6 +3,7 @@ import { ConfigObjectSchema, type ConfigDocument, type ConfigValue } from "./con
 import type { CheckOutcome } from "./checks/result";
 import { inspectDraftJobGuard } from "./draft-job-guard";
 import { readTextFile } from "./repository-files";
+import { isWorkflowPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
 import { parseWorkflow } from "./workflows";
 
@@ -223,9 +224,7 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
     return { state: "unknown", detail: snapshot.treeError ?? "Repository tree unavailable." };
   }
 
-  const paths = [...snapshot.tree.paths]
-    .filter((path) => /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(path))
-    .toSorted();
+  const paths = [...snapshot.tree.paths].filter(isWorkflowPath).toSorted();
 
   const results: CheckOutcome[] = [];
   const groups = new Map<string, string>();

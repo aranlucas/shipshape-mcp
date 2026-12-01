@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ConfigObjectSchema, type ConfigValue } from "./config-value";
 import { readConfigFile } from "./repository-files";
+import { isPackageManifestPath } from "./repository-paths";
 import type { CheckOutcome } from "./checks/result";
 import type { RepoSnapshot } from "./snapshot";
 
@@ -61,9 +62,7 @@ export function inspectRequiredPackageScripts(snapshot: RepoSnapshot): CheckOutc
     return { state: "unknown", detail: snapshot.treeError ?? "Repository tree unavailable." };
   }
 
-  const paths = [...snapshot.tree.paths]
-    .filter((path) => path === "package.json" || path.endsWith("/package.json"))
-    .toSorted();
+  const paths = [...snapshot.tree.paths].filter(isPackageManifestPath).toSorted();
 
   const inspections = paths.map((path) => inspectManifest(snapshot, path));
   const failure = inspections.find((inspection) => inspection.state === "fail");

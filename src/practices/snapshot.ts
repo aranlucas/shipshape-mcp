@@ -16,7 +16,8 @@ import {
 } from "../github/client";
 import type { GitHubSnapshotCache } from "../github/snapshot-cache";
 import { protectionState, type BranchProtectionFact } from "./protection";
-import { snapshotInputs, PACKAGE_MARKER, WORKFLOW_MARKER } from "./check-inputs";
+import { snapshotInputs, ACTION_MARKER, PACKAGE_MARKER, WORKFLOW_MARKER } from "./check-inputs";
+import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
 import type { Practice } from "./schema";
 import type { StoredRepository } from "./store";
 
@@ -99,29 +100,25 @@ async function readProtection(
   }
 }
 
-function workflowPath(path: string): boolean {
-  return /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(path);
-}
-
 function contentPaths(treePaths: Set<string>, needed: string[]): string[] {
   const expanded = new Set<string>();
 
   for (const path of needed) {
-    if (path === "**/action.yml") {
+    if (path === ACTION_MARKER) {
       for (const treePath of [...treePaths].toSorted()) {
-        if (/(?:^|\/)action\.ya?ml$/u.test(treePath)) {
+        if (isActionManifestPath(treePath)) {
           expanded.add(treePath);
         }
       }
     } else if (path === PACKAGE_MARKER) {
       for (const treePath of [...treePaths].toSorted()) {
-        if (treePath === "package.json" || treePath.endsWith("/package.json")) {
+        if (isPackageManifestPath(treePath)) {
           expanded.add(treePath);
         }
       }
     } else if (path === WORKFLOW_MARKER) {
       for (const treePath of treePaths) {
-        if (workflowPath(treePath)) {
+        if (isWorkflowPath(treePath)) {
           expanded.add(treePath);
         }
       }

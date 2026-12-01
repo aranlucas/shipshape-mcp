@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPackageManifestPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
 
 const Manifest = z.object({ scripts: z.object({ test: z.string().trim().min(1) }) });
@@ -73,9 +74,7 @@ export function inspectVitestTestScripts(snapshot: RepoSnapshot): Inspection {
     };
   }
 
-  const paths = [...snapshot.tree.paths]
-    .filter((path) => path === "package.json" || path.endsWith("/package.json"))
-    .toSorted();
+  const paths = [...snapshot.tree.paths].filter(isPackageManifestPath).toSorted();
 
   const inspections = paths.map((path) => inspectManifest(snapshot, path));
   const failure = inspections.find((inspection) => inspection.state === "fail");
