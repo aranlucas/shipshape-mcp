@@ -586,7 +586,7 @@ describe("semantic lint snapshot collection", () => {
         content: JSON.stringify({ devDependencies: { "@aranlucas/oxforge": "0.2.2" } }),
       },
       ".oxlintrc.json": { content: JSON.stringify({ extends: ["./policy/base.jsonc"] }) },
-      "policy/base.jsonc": { content: `{/* shared */ "extends": [".${shared}"]}` },
+      "policy/base.jsonc": { content: `{/* shared */ "extends": [".${shared}"],}` },
       "scripts/unrelated.js": { content: "throw new Error('do not execute')" },
     };
 

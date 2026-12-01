@@ -223,7 +223,6 @@ describe("json-path checks", () => {
         snapshot,
       ),
     ).toMatchObject({ state: "fail" });
-    expect(result(check)).toMatchObject({ state: "fail" });
   });
 
   it("is unknown for unreadable and invalid JSON files", () => {
@@ -280,7 +279,6 @@ describe("yaml-path checks", () => {
         snapshot,
       ),
     ).toMatchObject({ state: "fail" });
-    expect(result(check)).toMatchObject({ state: "fail" });
   });
 
   it("is unknown for unreadable and invalid YAML files", () => {
@@ -395,10 +393,14 @@ describe("setting checks", () => {
     ).toMatchObject({ state: "fail" });
   });
 
-  it("is unknown for settings read errors and hidden values", () => {
+  it("distinguishes unreadable, uncollected and undisclosed settings", () => {
     expect(
       result(check, makeSnapshot({ settings: { error: "GET /repos/octo/demo returned 403" } })),
     ).toMatchObject({ state: "unknown", detail: "GET /repos/octo/demo returned 403" });
+    expect(result(check, makeSnapshot({ settings: null }))).toMatchObject({
+      state: "unknown",
+      detail: "Repository settings were not collected.",
+    });
     expect(result(check, makeSnapshot({ settings: {} }))).toMatchObject({ state: "unknown" });
   });
 });

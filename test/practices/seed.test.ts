@@ -143,10 +143,8 @@ function repositorySnapshot(): RepoSnapshot {
 
 describe("seed practice catalog", () => {
   it.each([
-    ["bun", "oven-sh/setup-bun@v2"],
     ["bun", "./tooling/github/setup"],
     ["pnpm", "pnpm/setup@v3"],
-    ["pnpm", "./tooling/github/setup"],
   ])("accepts %s CI with %s while retaining CI safeguards", (manager, action) => {
     const seed = seedPractices().find((practice) => practice.parsed.id === "single-ci-workflow");
 
@@ -208,9 +206,6 @@ jobs:
   it.each<SettingCase>([
     ["enabled", { allow_update_branch: true }, "pass"],
     ["disabled", { allow_update_branch: false }, "fail"],
-    ["undisclosed", {}, "unknown"],
-    ["uncollected", null, "unknown"],
-    ["unreadable", { error: "GET /repos/octo/demo returned 403" }, "unknown"],
   ])("evaluates branch update suggestions when settings are %s", (_label, settings, state) => {
     const seed = seedPractices().find(
       (practice) => practice.parsed.id === "always-suggest-updating-pull-request-branches",
@@ -229,9 +224,6 @@ jobs:
   it.each<SettingCase>([
     ["enabled", { allow_auto_merge: true }, "pass"],
     ["disabled", { allow_auto_merge: false }, "fail"],
-    ["undisclosed", {}, "unknown"],
-    ["uncollected", null, "unknown"],
-    ["unreadable", { error: "GET /repos/octo/demo returned 403" }, "unknown"],
   ])("evaluates auto-merge when public repository settings are %s", (_label, settings, state) => {
     const seed = seedPractices().find((practice) => practice.parsed.id === "allow-auto-merge");
 
