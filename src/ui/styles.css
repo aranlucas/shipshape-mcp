@@ -1064,6 +1064,8 @@ textarea::placeholder {
 }
 
 .tabs button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 0.45rem 0;
   margin-bottom: -1px;
   border: 0;
@@ -1121,6 +1123,8 @@ textarea::placeholder {
 
 .add-file {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 0.4rem;
 }
 

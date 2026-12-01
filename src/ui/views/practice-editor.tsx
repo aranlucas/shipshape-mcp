@@ -74,23 +74,6 @@ function yamlId(yaml: string): string | null {
   }
 }
 
-/** Tab inserts two spaces so YAML can be indented without leaving the editor. */
-function indentOnTab(event: KeyboardEvent) {
-  if (event.key !== "Tab" || event.shiftKey) {
-    return;
-  }
-
-  const area = event.currentTarget;
-
-  if (!(area instanceof HTMLTextAreaElement)) {
-    return;
-  }
-
-  event.preventDefault();
-  area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
-  area.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 type Issues = NonNullable<ApiErrorResponse["issues"]>;
 
 type SaveResult = { ok: true; sha: string } | { ok: false; error: string; issues: Issues };
@@ -144,6 +127,7 @@ function PracticeForm({ overview, id, detail }: FormProps) {
   const [confirming, setConfirming] = useState<"remove" | "reset" | null>(null);
   const [newPath, setNewPath] = useState("");
   const feedback = useRef<HTMLDivElement>(null);
+  const releaseTab = useRef(false);
 
   const saveMutation = useMutation(savePracticeMutationOptions(client));
   const deleteMutation = useMutation(deletePracticeMutationOptions(client));
@@ -258,6 +242,22 @@ function PracticeForm({ overview, id, detail }: FormProps) {
         ? "instructions.md"
         : `files/${draft.files[tab.index]?.path ?? ""}`;
 
+  function handleEditorKey(event: KeyboardEvent) {
+    const leaveEditor = releaseTab.current;
+    releaseTab.current = event.key === "Escape";
+
+    if (event.key !== "Tab" || event.shiftKey || leaveEditor) {
+      return;
+    }
+
+    const area = event.currentTarget;
+    if (area instanceof HTMLTextAreaElement) {
+      event.preventDefault();
+      area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+      updateTab(area.value);
+    }
+  }
+
   function updateTab(value: string) {
     setDraft((previous) => {
       if (tab.kind === "yaml") {
@@ -363,9 +363,17 @@ function PracticeForm({ overview, id, detail }: FormProps) {
                   : undefined
               }
               onInput={(event) => updateTab(event.currentTarget.value)}
-              onKeyDown={indentOnTab}
+              aria-describedby="editor-keyboard-hint"
+              onKeyDown={handleEditorKey}
+              onBlur={() => {
+                releaseTab.current = false;
+              }}
             />
           </label>
+
+          <p class="hint" id="editor-keyboard-hint">
+            Tab indents. Press Escape, then Tab to leave the editor.
+          </p>
 
           <div class="file-tools">
             {tab.kind === "file" ? (
