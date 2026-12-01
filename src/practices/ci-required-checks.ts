@@ -79,7 +79,8 @@ export function inspectCiRequiredChecks(snapshot: RepoSnapshot): CheckOutcome {
       ? (fact.protection.statusChecks?.checks.map((check) => check.context) ?? [])
       : [];
 
-  const missing = names.filter((name) => !actual.includes(name));
+  const contexts = new Set(actual);
+  const missing = names.filter((name) => !contexts.has(name));
 
   return {
     ...evidence,

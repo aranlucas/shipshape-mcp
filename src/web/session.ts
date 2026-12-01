@@ -21,24 +21,20 @@ export const WEB_LOGIN_STATE_PREFIX = "web_";
 
 const encoder = new TextEncoder();
 
-const SessionRecordSchema = z
-  .object({
-    login: GitHubOwnerInputSchema,
-    userId: z.number().int().positive(),
-    createdAt: z.number().int().safe(),
-    expiresAt: z.number().int().positive().safe(),
-  })
-  .strict();
+const SessionRecordSchema = z.strictObject({
+  login: GitHubOwnerInputSchema,
+  userId: z.number().int().positive(),
+  createdAt: z.number().int().safe(),
+  expiresAt: z.number().int().positive().safe(),
+});
 
-const LoginStateSchema = z
-  .object({
-    binding: z.string().max(64),
-    createdAt: z.number().int().safe(),
-    codeVerifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/u),
-    clientId: z.string().min(1).max(2048),
-    redirectUri: z.url(),
-  })
-  .strict();
+const LoginStateSchema = z.strictObject({
+  binding: z.string().max(64),
+  createdAt: z.number().int().safe(),
+  codeVerifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/u),
+  clientId: z.string().min(1).max(2048),
+  redirectUri: z.url(),
+});
 
 export type LoginStateData = Pick<
   z.infer<typeof LoginStateSchema>,

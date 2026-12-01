@@ -1,0 +1,171 @@
+import { useState, type Dispatch, type StateUpdater } from "preact/hooks";
+
+export interface Draft {
+  yaml: string;
+  instructions: string;
+  files: Array<{ path: string; content: string }>;
+}
+
+type Tab = { kind: "yaml" } | { kind: "instructions" } | { kind: "file"; index: number };
+
+/** Tab inserts two spaces so YAML can be indented without leaving the editor. */
+function indentOnTab(event: KeyboardEvent) {
+  if (event.key !== "Tab" || event.shiftKey) {
+    return;
+  }
+
+  const area = event.currentTarget;
+
+  if (!(area instanceof HTMLTextAreaElement)) {
+    return;
+  }
+
+  event.preventDefault();
+  area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+interface PracticeFilesProps {
+  draft: Draft;
+  setDraft: Dispatch<StateUpdater<Draft>>;
+}
+
+export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
+  const [tab, setTab] = useState<Tab>({ kind: "yaml" });
+  const [newPath, setNewPath] = useState("");
+
+  const tabValue =
+    tab.kind === "yaml"
+      ? draft.yaml
+      : tab.kind === "instructions"
+        ? draft.instructions
+        : (draft.files[tab.index]?.content ?? "");
+
+  const tabName =
+    tab.kind === "yaml"
+      ? "practice.yml"
+      : tab.kind === "instructions"
+        ? "instructions.md"
+        : `files/${draft.files[tab.index]?.path ?? ""}`;
+
+  function updateTab(value: string) {
+    setDraft((previous) => {
+      if (tab.kind === "yaml") {
+        return { ...previous, yaml: value };
+      }
+
+      if (tab.kind === "instructions") {
+        return { ...previous, instructions: value };
+      }
+
+      return {
+        ...previous,
+        files: previous.files.map((file, index) =>
+          index === tab.index ? { ...file, content: value } : file,
+        ),
+      };
+    });
+  }
+
+  return (
+    <>
+      <div class="tabs" role="tablist" aria-label="Practice files">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab.kind === "yaml"}
+          onClick={() => setTab({ kind: "yaml" })}
+        >
+          practice.yml
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab.kind === "instructions"}
+          onClick={() => setTab({ kind: "instructions" })}
+        >
+          instructions.md
+        </button>
+        {draft.files.map((file, index) => (
+          <button
+            key={file.path}
+            type="button"
+            role="tab"
+            aria-selected={tab.kind === "file" && tab.index === index}
+            onClick={() => setTab({ kind: "file", index })}
+          >
+            {file.path}
+          </button>
+        ))}
+      </div>
+
+      <label class="code-field">
+        <span class="sr-only">{tabName}</span>
+        <textarea
+          class="code"
+          spellcheck={false}
+          autocomplete="off"
+          rows={Math.max(16, tabValue.split("\n").length + 2)}
+          value={tabValue}
+          placeholder={
+            tab.kind === "instructions"
+              ? "Guidance for the agent that fixes this practice, such as what to adapt per repository."
+              : undefined
+          }
+          onInput={(event) => updateTab(event.currentTarget.value)}
+          onKeyDown={indentOnTab}
+        />
+      </label>
+
+      <div class="file-tools">
+        {tab.kind === "file" ? (
+          <button
+            type="button"
+            class="link-button"
+            onClick={() => {
+              setDraft((previous) => ({
+                ...previous,
+                files: previous.files.filter((_, index) => index !== tab.index),
+              }));
+              setTab({ kind: "yaml" });
+            }}
+          >
+            Remove {tabName}
+          </button>
+        ) : (
+          <span class="hint">
+            Canonical files are compared by <code>file-matches</code> checks, as{" "}
+            <code>source: files/…</code>.
+          </span>
+        )}
+        <span class="add-file">
+          <label>
+            <span class="sr-only">New file path</span>
+            <input
+              type="text"
+              placeholder=".github/dependabot.yml"
+              value={newPath}
+              onInput={(event) => setNewPath(event.currentTarget.value)}
+            />
+          </label>
+          <button
+            type="button"
+            class="button button-small"
+            disabled={!newPath.trim() || draft.files.some((file) => file.path === newPath.trim())}
+            onClick={() => {
+              const path = newPath.trim().replace(/^\/+/u, "");
+              setDraft((previous) => ({
+                ...previous,
+                files: [...previous.files, { path, content: "" }],
+              }));
+              setTab({ kind: "file", index: draft.files.length });
+              setNewPath("");
+            }}
+          >
+            Add file
+          </button>
+        </span>
+      </div>
+    </>
+  );
+}

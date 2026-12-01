@@ -41,92 +41,80 @@ export const RepositoryCoordinatesSchema = z.object({
   repo: GitHubRepositoryNameSchema,
 });
 
-const GitHubOwnerSchema = z
-  .object({
-    login: z.string(),
-    html_url: z.string().url().optional(),
-  })
-  .passthrough();
+const GitHubOwnerSchema = z.looseObject({
+  login: z.string(),
+  html_url: z.string().url().optional(),
+});
 
-const GitHubLicenseSchema = z
-  .object({
-    key: z.string().nullable().optional(),
-    name: z.string().nullable().optional(),
-    spdx_id: z.string().nullable().optional(),
-    url: z.string().url().nullable().optional(),
-  })
-  .passthrough();
+const GitHubLicenseSchema = z.looseObject({
+  key: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+  spdx_id: z.string().nullable().optional(),
+  url: z.string().url().nullable().optional(),
+});
 
-const GitHubSecurityAnalysisSchema = z
-  .object({
-    advanced_security: z.object({ status: z.string().optional() }).nullable().optional(),
-    secret_scanning: z.object({ status: z.string().optional() }).nullable().optional(),
-    secret_scanning_push_protection: z
-      .object({ status: z.string().optional() })
-      .nullable()
-      .optional(),
-    dependabot_security_updates: z.object({ status: z.string().optional() }).nullable().optional(),
-  })
-  .passthrough();
+const GitHubSecurityAnalysisSchema = z.looseObject({
+  advanced_security: z.object({ status: z.string().optional() }).nullable().optional(),
+  secret_scanning: z.object({ status: z.string().optional() }).nullable().optional(),
+  secret_scanning_push_protection: z
+    .object({ status: z.string().optional() })
+    .nullable()
+    .optional(),
+  dependabot_security_updates: z.object({ status: z.string().optional() }).nullable().optional(),
+});
 
 /** The subset of a repository response needed for repository inventory and checks. */
-export const GitHubRepositorySchema = z
-  .object({
-    id: z.number(),
-    name: z.string(),
-    full_name: z.string(),
-    private: z.boolean(),
-    visibility: z.string().nullable().optional(),
-    html_url: z.string().url(),
-    url: z.string().url().optional(),
-    description: z.string().nullable().optional(),
-    default_branch: z.string(),
-    archived: z.boolean(),
-    fork: z.boolean(),
-    disabled: z.boolean().optional(),
-    created_at: z.string().nullable().optional(),
-    updated_at: z.string().nullable().optional(),
-    pushed_at: z.string().nullable().optional(),
-    language: z.string().nullable().optional(),
-    license: GitHubLicenseSchema.nullable().optional(),
-    topics: z.array(z.string()).optional(),
-    stargazers_count: z.number().optional(),
-    watchers_count: z.number().optional(),
-    forks_count: z.number().optional(),
-    open_issues_count: z.number().optional(),
-    size: z.number().optional(),
-    has_issues: z.boolean().optional(),
-    has_projects: z.boolean().optional(),
-    has_wiki: z.boolean().optional(),
-    has_pages: z.boolean().optional(),
-    has_discussions: z.boolean().optional(),
-    allow_merge_commit: z.boolean().optional(),
-    allow_squash_merge: z.boolean().optional(),
-    allow_rebase_merge: z.boolean().optional(),
-    allow_auto_merge: z.boolean().optional(),
-    delete_branch_on_merge: z.boolean().optional(),
-    allow_update_branch: z.boolean().optional(),
-    security_and_analysis: GitHubSecurityAnalysisSchema.nullable().optional(),
-    owner: GitHubOwnerSchema.optional(),
-  })
-  .passthrough();
+export const GitHubRepositorySchema = z.looseObject({
+  id: z.number(),
+  name: z.string(),
+  full_name: z.string(),
+  private: z.boolean(),
+  visibility: z.string().nullable().optional(),
+  html_url: z.string().url(),
+  url: z.string().url().optional(),
+  description: z.string().nullable().optional(),
+  default_branch: z.string(),
+  archived: z.boolean(),
+  fork: z.boolean(),
+  disabled: z.boolean().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+  pushed_at: z.string().nullable().optional(),
+  language: z.string().nullable().optional(),
+  license: GitHubLicenseSchema.nullable().optional(),
+  topics: z.array(z.string()).optional(),
+  stargazers_count: z.number().optional(),
+  watchers_count: z.number().optional(),
+  forks_count: z.number().optional(),
+  open_issues_count: z.number().optional(),
+  size: z.number().optional(),
+  has_issues: z.boolean().optional(),
+  has_projects: z.boolean().optional(),
+  has_wiki: z.boolean().optional(),
+  has_pages: z.boolean().optional(),
+  has_discussions: z.boolean().optional(),
+  allow_merge_commit: z.boolean().optional(),
+  allow_squash_merge: z.boolean().optional(),
+  allow_rebase_merge: z.boolean().optional(),
+  allow_auto_merge: z.boolean().optional(),
+  delete_branch_on_merge: z.boolean().optional(),
+  allow_update_branch: z.boolean().optional(),
+  security_and_analysis: GitHubSecurityAnalysisSchema.nullable().optional(),
+  owner: GitHubOwnerSchema.optional(),
+});
 
-const GitHubBranchCommitSchema = z
-  .object({
-    sha: z.string(),
-    url: z.string().url().optional(),
-  })
-  .passthrough();
+const GitHubBranchCommitSchema = z.looseObject({
+  sha: z.string(),
+  url: z.string().url().optional(),
+});
 
-export const GitHubBranchSchema = z
-  .object({
-    name: z.string(),
-    protected: z.boolean().optional(),
-    commit: GitHubBranchCommitSchema,
-    protection_url: z.string().url().nullable().optional(),
-    protection: z.unknown().optional(),
-  })
-  .passthrough();
+export const GitHubBranchSchema = z.looseObject({
+  name: z.string(),
+  protected: z.boolean().optional(),
+  commit: GitHubBranchCommitSchema,
+  protection_url: z.string().url().nullable().optional(),
+  protection: z.unknown().optional(),
+});
 
 const GitHubRequiredStatusChecksSchema = z
   .object({
@@ -134,12 +122,10 @@ const GitHubRequiredStatusChecksSchema = z
     contexts: z.array(z.string()).optional(),
     checks: z
       .array(
-        z
-          .object({
-            context: z.string().optional(),
-            app_id: z.number().nullable().optional(),
-          })
-          .passthrough(),
+        z.looseObject({
+          context: z.string().optional(),
+          app_id: z.number().nullable().optional(),
+        }),
       )
       .optional(),
   })
@@ -151,36 +137,34 @@ const ProtectionFlagSchema = z
   .union([z.boolean(), z.object({ enabled: z.boolean() }).transform((value) => value.enabled)])
   .optional();
 
-export const GitHubBranchProtectionSchema = z
-  .object({
-    url: z.string().url().optional(),
-    required_status_checks: GitHubRequiredStatusChecksSchema,
-    enforce_admins: z.object({ enabled: z.boolean().optional() }).nullable().optional(),
-    required_pull_request_reviews: z
-      .object({
-        dismiss_stale_reviews: z.boolean().optional(),
-        require_code_owner_reviews: z.boolean().optional(),
-        required_approving_review_count: z.number().nullable().optional(),
-        require_last_push_approval: z.boolean().optional(),
-      })
-      .nullable()
-      .optional(),
-    restrictions: z
-      .object({
-        users: z.array(z.unknown()).optional(),
-        teams: z.array(z.unknown()).optional(),
-        apps: z.array(z.unknown()).optional(),
-      })
-      .nullable()
-      .optional(),
-    required_signatures: ProtectionFlagSchema,
-    required_linear_history: ProtectionFlagSchema,
-    allow_force_pushes: ProtectionFlagSchema,
-    allow_deletions: ProtectionFlagSchema,
-    required_conversation_resolution: ProtectionFlagSchema,
-    lock_branch: ProtectionFlagSchema,
-  })
-  .passthrough();
+export const GitHubBranchProtectionSchema = z.looseObject({
+  url: z.string().url().optional(),
+  required_status_checks: GitHubRequiredStatusChecksSchema,
+  enforce_admins: z.object({ enabled: z.boolean().optional() }).nullable().optional(),
+  required_pull_request_reviews: z
+    .object({
+      dismiss_stale_reviews: z.boolean().optional(),
+      require_code_owner_reviews: z.boolean().optional(),
+      required_approving_review_count: z.number().nullable().optional(),
+      require_last_push_approval: z.boolean().optional(),
+    })
+    .nullable()
+    .optional(),
+  restrictions: z
+    .object({
+      users: z.array(z.unknown()).optional(),
+      teams: z.array(z.unknown()).optional(),
+      apps: z.array(z.unknown()).optional(),
+    })
+    .nullable()
+    .optional(),
+  required_signatures: ProtectionFlagSchema,
+  required_linear_history: ProtectionFlagSchema,
+  allow_force_pushes: ProtectionFlagSchema,
+  allow_deletions: ProtectionFlagSchema,
+  required_conversation_resolution: ProtectionFlagSchema,
+  lock_branch: ProtectionFlagSchema,
+});
 
 interface RateLimitMetadata {
   limit: number | null;

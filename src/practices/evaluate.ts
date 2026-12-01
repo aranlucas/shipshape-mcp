@@ -213,8 +213,11 @@ export async function evaluateRepository(
     throw error;
   });
 
-  const preloadedHead = await readHead(client, repo);
-  const previousResults = await readResults(env.DB, fullName);
+  const [preloadedHead, previousResults] = await Promise.all([
+    readHead(client, repo),
+    readResults(env.DB, fullName),
+  ]);
+
   const previousById = new Map(previousResults.map((result) => [result.practiceId, result]));
   const key = evaluationKey(repo);
 

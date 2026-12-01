@@ -45,11 +45,7 @@ function close() {
 }
 
 /** Behind and couldn't-check are expanded; following and doesn't-apply fold away. */
-function sectionsFor(detail: RepoDetailResponse | null): Section[] {
-  if (!detail) {
-    return [];
-  }
-
+function sectionsFor(detail: RepoDetailResponse): Section[] {
   const valid = detail.practices.filter((entry) => entry.practice.valid);
   const checked = valid.filter((entry) => entry.result.checkedAt !== null);
 
@@ -205,10 +201,70 @@ function PracticeEntry({ entry, repo }: PracticeEntryProps) {
   );
 }
 
-export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: RepoPanelProps) {
+interface RepositoryChecksProps {
+  detail: RepoDetailResponse;
+}
+
+function RepositoryChecks({ detail }: RepositoryChecksProps) {
+  const sections = sectionsFor(detail);
+  const retrying = detail.practices.filter((entry) => entry.result.retrying).length;
+  const neverChecked = detail.practices.every((entry) => entry.result.checkedAt === null);
+
+  return (
+    <>
+      {retrying > 0 && (
+        <p class="loading" role="status">
+          Retrying {plural(retrying, "unavailable practice")}. Results will appear automatically.
+        </p>
+      )}
+      {neverChecked && (
+        <p class="notice">
+          Shipshape hasn't checked this repository yet. Use Check again to queue it now.
+        </p>
+      )}
+
+      {sections.map((section) => (
+        <section key={section.state} class="panel-section">
+          {section.open ? (
+            <>
+              <h3>
+                {STATE_WORDS[section.state]}{" "}
+                <span class="section-count">{section.entries.length}</span>
+              </h3>
+              <ul class="entries">
+                {section.entries.map((entry) => (
+                  <PracticeEntry key={entry.practice.id} entry={entry} repo={detail.repo} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            <details>
+              <summary>
+                {STATE_WORDS[section.state]}{" "}
+                <span class="section-count">{section.entries.length}</span>
+              </summary>
+              <ul class="entries">
+                {section.entries.map((entry) => (
+                  <PracticeEntry key={entry.practice.id} entry={entry} repo={detail.repo} />
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      ))}
+
+      {sections.some((section) => section.state === "fail") && (
+        <p id="fix-note" class="panel-foot">
+          Fix instructions come from your current catalog. These checks are read-only; changes are
+          made through a separately reviewed pull request.
+        </p>
+      )}
+    </>
+  );
+}
+
+function useRepositoryDetail(owner: string, name: string, overview: OverviewResponse) {
   const client = useQueryClient();
-  const fullName = `${owner}/${name}`;
-  const summary = overview.repos.find((item) => item.fullName === fullName);
 
   const query = useQuery({
     ...repoQuery(owner, name),
@@ -217,8 +273,6 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
         ? POLL_MS
         : false,
   });
-
-  const detail = query.data ?? null;
 
   async function reload() {
     const response = await query.refetch();
@@ -248,6 +302,15 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
     });
   }
 
+  return { query, reload };
+}
+
+export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: RepoPanelProps) {
+  const fullName = `${owner}/${name}`;
+  const summary = overview.repos.find((item) => item.fullName === fullName);
+  const { query, reload } = useRepositoryDetail(owner, name, overview);
+  const detail = query.data ?? null;
+
   const error = query.error
     ? query.error instanceof ApiError
       ? query.error.message
@@ -270,11 +333,6 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
     return () => window.removeEventListener("keydown", onKey);
   }, [fullName]);
 
-  const sections = sectionsFor(detail);
-  const retrying = detail?.practices.filter((entry) => entry.result.retrying).length ?? 0;
-
-  const neverChecked = detail?.practices.every((entry) => entry.result.checkedAt === null) ?? false;
-
   const repo = detail?.repo ?? summary;
 
   const checkedAt =
@@ -282,7 +340,13 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
 
   return (
     <>
-      <div class="scrim" onClick={close} />
+      <button
+        type="button"
+        class="scrim"
+        aria-label="Close repository panel"
+        tabIndex={-1}
+        onClick={close}
+      />
       <aside class="panel" aria-labelledby="panel-title">
         <header class="panel-head">
           <div>
@@ -355,54 +419,7 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
           label={detail ? "Updating checks…" : "Loading checks…"}
           background={detail !== null}
         />
-        {retrying > 0 && (
-          <p class="loading" role="status">
-            Retrying {plural(retrying, "unavailable practice")}. Results will appear automatically.
-          </p>
-        )}
-        {neverChecked && (
-          <p class="notice">
-            Shipshape hasn't checked this repository yet. Use Check again to queue it now.
-          </p>
-        )}
-
-        {repo &&
-          sections.map((section) => (
-            <section key={section.state} class="panel-section">
-              {section.open ? (
-                <>
-                  <h3>
-                    {STATE_WORDS[section.state]}{" "}
-                    <span class="section-count">{section.entries.length}</span>
-                  </h3>
-                  <ul class="entries">
-                    {section.entries.map((entry) => (
-                      <PracticeEntry key={entry.practice.id} entry={entry} repo={repo} />
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <details>
-                  <summary>
-                    {STATE_WORDS[section.state]}{" "}
-                    <span class="section-count">{section.entries.length}</span>
-                  </summary>
-                  <ul class="entries">
-                    {section.entries.map((entry) => (
-                      <PracticeEntry key={entry.practice.id} entry={entry} repo={repo} />
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </section>
-          ))}
-
-        {sections.some((section) => section.state === "fail") && (
-          <p id="fix-note" class="panel-foot">
-            Fix instructions come from your current catalog. These checks are read-only; changes are
-            made through a separately reviewed pull request.
-          </p>
-        )}
+        {detail && <RepositoryChecks detail={detail} />}
       </aside>
     </>
   );
