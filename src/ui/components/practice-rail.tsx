@@ -20,8 +20,8 @@ export function PracticeRail({ overview, groups, focused, onFocus, onHover }: Pr
   const total = groups.reduce((sum, group) => sum + group.practices.length, 0);
 
   return (
-    <aside class="rail" aria-labelledby="rail-title">
-      <header class="rail-head">
+    <aside className="rail" aria-labelledby="rail-title">
+      <header className="rail-head">
         <h2 id="rail-title">{plural(total, "practice")}</h2>
         <p>
           Built in, with your changes from{" "}
@@ -33,7 +33,7 @@ export function PracticeRail({ overview, groups, focused, onFocus, onHover }: Pr
       </header>
 
       {groups.map((group) => (
-        <section key={group.kind} class="rail-group" aria-labelledby={`rail-${group.kind}`}>
+        <section key={group.kind} className="rail-group" aria-labelledby={`rail-${group.kind}`}>
           <h3 id={`rail-${group.kind}`}>{group.label}</h3>
           <ul>
             {group.practices.map((practice) => {
@@ -44,7 +44,7 @@ export function PracticeRail({ overview, groups, focused, onFocus, onHover }: Pr
                 <li key={practice.id}>
                   <button
                     type="button"
-                    class="rail-practice"
+                    className="rail-practice"
                     aria-pressed={pressed}
                     title={practice.summary}
                     onClick={() => onFocus(pressed ? null : practice.id)}
@@ -53,8 +53,8 @@ export function PracticeRail({ overview, groups, focused, onFocus, onHover }: Pr
                     onFocus={() => onHover(practice.id)}
                     onBlur={() => onHover(null)}
                   >
-                    <span class="rail-title">{practice.title}</span>
-                    <span class={`rail-count${counts.fail > 0 ? " is-behind" : ""}`}>
+                    <span className="rail-title">{practice.title}</span>
+                    <span className={`rail-count${counts.fail > 0 ? " is-behind" : ""}`}>
                       {counts.fail > 0 ? `${counts.fail} behind` : "None behind"}
                     </span>
                     <Strip counts={counts} />

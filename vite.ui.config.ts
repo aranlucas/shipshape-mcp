@@ -1,4 +1,4 @@
-import { preact } from "@preact/preset-vite";
+import react from "@vitejs/plugin-react";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import { handleFixtureRequest } from "./src/ui/dev/fixture-api.ts";
@@ -65,7 +65,7 @@ function fixtureApi(): Plugin {
 export default defineConfig({
   root: "src/ui",
   base: "/app/",
-  plugins: [preact(), fixtureApi()],
+  plugins: [react(), fixtureApi()],
   build: {
     // Copied into the Worker's static assets by the main Vite build (publicDir).
     outDir: "../../public/app",

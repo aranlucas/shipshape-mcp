@@ -1,4 +1,4 @@
-import { useRef, useState, type Dispatch, type StateUpdater } from "preact/hooks";
+import { useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 
 export interface Draft {
   yaml: string;
@@ -10,7 +10,7 @@ type Tab = { kind: "yaml" } | { kind: "instructions" } | { kind: "file"; index: 
 
 interface PracticeFilesProps {
   draft: Draft;
-  setDraft: Dispatch<StateUpdater<Draft>>;
+  setDraft: Dispatch<SetStateAction<Draft>>;
 }
 
 export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
@@ -32,7 +32,7 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
         ? "instructions.md"
         : `files/${draft.files[tab.index]?.path ?? ""}`;
 
-  function handleEditorKey(event: KeyboardEvent) {
+  function handleEditorKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     const leaveEditor = releaseTab.current;
     releaseTab.current = event.key === "Escape";
 
@@ -42,11 +42,9 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
 
     const area = event.currentTarget;
 
-    if (area instanceof HTMLTextAreaElement) {
-      event.preventDefault();
-      area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
-      updateTab(area.value);
-    }
+    event.preventDefault();
+    area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+    updateTab(area.value);
   }
 
   function updateTab(value: string) {
@@ -70,7 +68,7 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
 
   return (
     <>
-      <div class="tabs" role="tablist" aria-label="Practice files">
+      <div className="tabs" role="tablist" aria-label="Practice files">
         <button
           type="button"
           role="tab"
@@ -100,12 +98,12 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
         ))}
       </div>
 
-      <label class="code-field">
-        <span class="sr-only">{tabName}</span>
+      <label className="code-field">
+        <span className="sr-only">{tabName}</span>
         <textarea
-          class="code"
-          spellcheck={false}
-          autocomplete="off"
+          className="code"
+          spellCheck={false}
+          autoComplete="off"
           rows={Math.max(16, tabValue.split("\n").length + 2)}
           value={tabValue}
           placeholder={
@@ -113,7 +111,7 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
               ? "Guidance for the agent that fixes this practice, such as what to adapt per repository."
               : undefined
           }
-          onInput={(event) => updateTab(event.currentTarget.value)}
+          onChange={(event) => updateTab(event.currentTarget.value)}
           aria-describedby="editor-keyboard-hint"
           onKeyDown={handleEditorKey}
           onBlur={() => {
@@ -122,15 +120,15 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
         />
       </label>
 
-      <p class="hint" id="editor-keyboard-hint">
+      <p className="hint" id="editor-keyboard-hint">
         Tab indents. Press Escape, then Tab to leave the editor.
       </p>
 
-      <div class="file-tools">
+      <div className="file-tools">
         {tab.kind === "file" ? (
           <button
             type="button"
-            class="link-button"
+            className="link-button"
             onClick={() => {
               setDraft((previous) => ({
                 ...previous,
@@ -142,24 +140,24 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
             Remove {tabName}
           </button>
         ) : (
-          <span class="hint">
+          <span className="hint">
             Canonical files are compared by <code>file-matches</code> checks, as{" "}
             <code>source: files/…</code>.
           </span>
         )}
-        <span class="add-file">
+        <span className="add-file">
           <label>
-            <span class="sr-only">New file path</span>
+            <span className="sr-only">New file path</span>
             <input
               type="text"
               placeholder=".github/dependabot.yml"
               value={newPath}
-              onInput={(event) => setNewPath(event.currentTarget.value)}
+              onChange={(event) => setNewPath(event.currentTarget.value)}
             />
           </label>
           <button
             type="button"
-            class="button button-small"
+            className="button button-small"
             disabled={!newPath.trim() || draft.files.some((file) => file.path === newPath.trim())}
             onClick={() => {
               const path = newPath.trim().replace(/^\/+/u, "");

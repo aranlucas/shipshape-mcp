@@ -1,4 +1,4 @@
-import { useMemo, useState } from "preact/hooks";
+import { useMemo, useState } from "react";
 import type { OverviewResponse, PracticeSummary } from "../../api/contract";
 import { Legend } from "../components/legend";
 import { PracticeRail } from "../components/practice-rail";
@@ -33,11 +33,11 @@ function OverviewStatus({ summary, practices }: OverviewStatusProps) {
 
   return (
     <>
-      <section class="status" aria-labelledby="status-line">
-        <h1 id="status-line" class="status-line">
+      <section className="status" aria-labelledby="status-line">
+        <h1 id="status-line" className="status-line">
           {summary.clear} of {summary.applicable} repositories follow every practice that applies.
         </h1>
-        <p class="status-detail">
+        <p className="status-detail">
           {summary.behindRepos > 0 &&
             `${plural(summary.behindRepos, "repository is", "repositories are")} behind. `}
           {summary.unknownRepos > 0 &&
@@ -48,7 +48,7 @@ function OverviewStatus({ summary, practices }: OverviewStatusProps) {
       </section>
 
       {invalid.length > 0 && (
-        <p class="notice notice-error">
+        <p className="notice notice-error">
           {invalid.length === 1 ? "One practice isn't" : `${invalid.length} practices aren't`} being
           checked because {invalid.length === 1 ? "its definition is" : "their definitions are"}{" "}
           invalid:{" "}
@@ -78,7 +78,7 @@ interface PracticeFocusProps {
 
 function PracticeFocus({ practice, count, onClear }: PracticeFocusProps) {
   return (
-    <div class="focus-bar" role="status">
+    <div className="focus-bar" role="status">
       <p>
         <strong>{practice.title}</strong>
         <span>
@@ -90,7 +90,7 @@ function PracticeFocus({ practice, count, onClear }: PracticeFocusProps) {
       <a href={paths.practice(practice.id)} onClick={linkHandler(paths.practice(practice.id))}>
         Open practice
       </a>
-      <button type="button" class="link-button" onClick={onClear}>
+      <button type="button" className="link-button" onClick={onClear}>
         Show all repositories
       </button>
     </div>
@@ -141,7 +141,7 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
 
   if (overview.repos.length === 0) {
     return (
-      <section class="empty-state">
+      <section className="empty-state">
         <h1>No repositories yet</h1>
         <p>
           Use Find my repositories to load repositories from your GitHub App installations and run
@@ -158,12 +158,12 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
 
   if (overview.practices.length === 0) {
     return (
-      <section class="empty-state">
+      <section className="empty-state">
         <h1>Your catalog is empty</h1>
         <p>Practices you add are checked against every repository.</p>
         <p>
           <a
-            class="button button-primary"
+            className="button button-primary"
             href={paths.newPractice}
             onClick={linkHandler(paths.newPractice)}
           >
@@ -178,7 +178,7 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
     <>
       <OverviewStatus summary={summary} practices={overview.practices} />
 
-      <div class="board">
+      <div className="board">
         <PracticeRail
           overview={overview}
           groups={columns}
@@ -187,19 +187,19 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
           onHover={setHovered}
         />
 
-        <section class="board-repos" aria-label="Repositories">
-          <div class="toolbar" role="group" aria-label="Filter repositories">
-            <label class="field field-search">
-              <span class="sr-only">Find a repository</span>
+        <section className="board-repos" aria-label="Repositories">
+          <div className="toolbar" role="group" aria-label="Filter repositories">
+            <label className="field field-search">
+              <span className="sr-only">Find a repository</span>
               <input
                 type="search"
                 placeholder="Find a repository"
                 value={query}
-                onInput={(event) => setQuery(event.currentTarget.value)}
+                onChange={(event) => setQuery(event.currentTarget.value)}
               />
             </label>
-            <label class="field">
-              <span class="sr-only">Owner</span>
+            <label className="field">
+              <span className="sr-only">Owner</span>
               <select value={owner} onChange={(event) => setOwner(event.currentTarget.value)}>
                 <option value="">All owners</option>
                 {owners.map((name) => (
@@ -209,7 +209,7 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
                 ))}
               </select>
             </label>
-            <label class="toggle">
+            <label className="toggle">
               <input
                 type="checkbox"
                 checked={behindOnly}
@@ -218,7 +218,7 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
               Behind only
             </label>
             {hidden > 0 && (
-              <label class="toggle">
+              <label className="toggle">
                 <input
                   type="checkbox"
                   checked={showInactive}
@@ -253,11 +253,11 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
             />
           ) : (
             !focus && (
-              <p class="no-match">
+              <p className="no-match">
                 No repositories match these filters.{" "}
                 <button
                   type="button"
-                  class="link-button"
+                  className="link-button"
                   onClick={() => {
                     setOwner("");
                     setQuery("");

@@ -12,13 +12,13 @@ export function Strip({ counts }: CountsProps) {
   const total = ORDER.reduce((sum, state) => sum + counts[state], 0) || 1;
 
   return (
-    <span class="strip" aria-hidden="true">
+    <span className="strip" aria-hidden="true">
       {ORDER.flatMap((state) =>
         counts[state] > 0
           ? [
               <span
                 key={state}
-                class={`strip-${state}`}
+                className={`strip-${state}`}
                 style={{ flexGrow: counts[state] / total }}
               />,
             ]
@@ -37,13 +37,13 @@ export function Distribution({ counts, compact = false }: DistributionProps) {
   const shown = ORDER.filter((state) => counts[state] > 0);
 
   return (
-    <div class={`distribution${compact ? " is-compact" : ""}`}>
+    <div className={`distribution${compact ? " is-compact" : ""}`}>
       <Strip counts={counts} />
-      <ul class="tallies">
+      <ul className="tallies">
         {shown.map((state) => (
           <li key={state}>
             <StateMark state={state} label="" />
-            <span class="tally-count">{counts[state]}</span> {STATE_WORDS[state].toLowerCase()}
+            <span className="tally-count">{counts[state]}</span> {STATE_WORDS[state].toLowerCase()}
           </li>
         ))}
       </ul>

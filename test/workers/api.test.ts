@@ -290,10 +290,6 @@ function gitDataFetch() {
       });
     }
 
-    if (outboundRequest.method === "POST" && path === "/repos/aranlucas/practices/git/blobs") {
-      return Response.json({ sha: `blob-${requests.length}` });
-    }
-
     if (outboundRequest.method === "POST" && path === "/repos/aranlucas/practices/git/trees") {
       return Response.json({ sha: "n".repeat(40) });
     }
@@ -590,9 +586,6 @@ describe("dashboard API", () => {
 
     expect(writeMethods).toEqual([
       "POST /app/installations/1/access_tokens",
-      "POST /repos/aranlucas/practices/git/blobs",
-      "POST /repos/aranlucas/practices/git/blobs",
-      "POST /repos/aranlucas/practices/git/blobs",
       "POST /repos/aranlucas/practices/git/trees",
       "POST /repos/aranlucas/practices/git/commits",
       "PATCH /repos/aranlucas/practices/git/refs/heads/main",
@@ -967,7 +960,7 @@ function treeEntries(requests: RecordedGitRequest[]) {
     ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
   );
 
-  return gitTreeEntries(tree).map(({ path, sha }) => ({ path, sha }));
+  return gitTreeEntries(tree);
 }
 
 function commitMessage(requests: RecordedGitRequest[]) {
@@ -1051,7 +1044,7 @@ describe("built-in practices", () => {
 
     expect(response.status).toBe(200);
     const marker = treeEntries(requests).find(({ path }) => path === `practices/${id}/disabled`);
-    expect(marker?.sha).toMatch(/^blob-/u);
+    expect(marker?.content).toContain("Turned off in Shipshape.");
     expect(commitMessage(requests)).toBe(`practice(${id}): turn off built-in from dashboard`);
   });
 
@@ -1082,7 +1075,7 @@ describe("built-in practices", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(treeEntries(requests)).toEqual([
+    expect(treeEntries(requests)).toMatchObject([
       { path: "practices/husky/practice.yml", sha: null },
       { path: "practices/husky/instructions.md", sha: null },
       { path: "practices/husky/files/pre-commit", sha: null },

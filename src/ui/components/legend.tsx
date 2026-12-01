@@ -5,7 +5,7 @@ const ORDER: CellState[] = ["fail", "unknown", "pass", "not_applicable", "pendin
 
 export function Legend() {
   return (
-    <ul class="legend" aria-label="Key">
+    <ul className="legend" aria-label="Key">
       {ORDER.map((state) => (
         <li key={state}>
           <StateMark state={state} label="" />

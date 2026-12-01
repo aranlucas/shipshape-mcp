@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/require-readable-spacing, eslint/no-await-in-loop */
+/* oxlint-disable anti-slop/require-readable-spacing */
 
 import { z } from "zod";
 
@@ -49,12 +49,12 @@ interface TreeEntry {
   mode?: string;
   type?: string;
   sha?: string | null;
+  content?: string;
 }
 
 type RepositoryParts = [string, string];
 type RouteParameters = Record<string, string>;
 type WriteParameters = Record<string, string | number | boolean | TreeEntry[] | string[]>;
-type BlobContent = { path: string; content: string };
 
 function splitRepository(repository: string): RepositoryParts | null {
   const match = repository.match(/^([^/]+)\/([^/]+)$/u);
@@ -107,6 +107,10 @@ function canonicalFilePath(path: string): string {
   validatePath(path);
 
   return `files/${path}`;
+}
+
+function textEntry(path: string, content: string): TreeEntry {
+  return { path, mode: "100644", type: "blob", content };
 }
 
 function deletionEntry(entry: TreeEntry): TreeEntry {
@@ -178,7 +182,6 @@ export async function commitCatalogChange(env: AppEnv, change: CatalogChange): P
   const current = baseEntries.filter((entry) => entry.path.startsWith(prefix));
   const currentBlobs = current.filter((entry) => entry.type === "blob");
   const entries: TreeEntry[] = [];
-  const blobs: BlobContent[] = [];
 
   const marker = `${prefix}disabled`;
 
@@ -191,18 +194,19 @@ export async function commitCatalogChange(env: AppEnv, change: CatalogChange): P
     );
 
     if (change.disable) {
-      blobs.push({
-        path: marker,
-        content:
+      entries.push(
+        textEntry(
+          marker,
           "Turned off in Shipshape. Delete this folder to turn the built-in practice back on.\n",
-      });
+        ),
+      );
     }
   } else {
     // Saving a practice turns a disabled built-in back on with the saved definition.
     entries.push(...currentBlobs.filter((entry) => entry.path === marker).map(deletionEntry));
 
     if (change.yaml !== undefined) {
-      blobs.push({ path: `${prefix}practice.yml`, content: change.yaml });
+      entries.push(textEntry(`${prefix}practice.yml`, change.yaml));
     }
 
     if (change.instructions !== undefined) {
@@ -215,7 +219,7 @@ export async function commitCatalogChange(env: AppEnv, change: CatalogChange): P
           entries.push(deletionEntry(existing));
         }
       } else {
-        blobs.push({ path, content: change.instructions });
+        entries.push(textEntry(path, change.instructions));
       }
     }
 
@@ -232,22 +236,9 @@ export async function commitCatalogChange(env: AppEnv, change: CatalogChange): P
 
       for (const file of change.files) {
         const path = `${prefix}${canonicalFilePath(file.path)}`;
-        blobs.push({ path, content: file.content });
+        entries.push(textEntry(path, file.content));
       }
     }
-  }
-
-  for (const blob of blobs) {
-    const created = await writeRequest(
-      env,
-      client,
-      owner,
-      repo,
-      "POST /repos/{owner}/{repo}/git/blobs",
-      { ...coordinates, content: blob.content, encoding: "utf-8" },
-      GitHubShaSchema,
-    );
-    entries.push({ path: blob.path, mode: "100644", type: "blob", sha: created.sha });
   }
 
   const createdTree = await writeRequest(

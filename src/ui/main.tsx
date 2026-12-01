@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render } from "preact";
+import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { createQueryClient } from "./queries";
 
@@ -11,10 +11,9 @@ const root = document.querySelector("#root");
 
 if (root) {
   const client = createQueryClient();
-  render(
+  createRoot(root).render(
     <QueryClientProvider client={client}>
       <App login={login || "aranlucas"} />
     </QueryClientProvider>,
-    root,
   );
 }

@@ -15,7 +15,7 @@ export function StateMark({ state, label, loading = false }: StateMarkProps) {
   if (loading) {
     return (
       <svg
-        class="mark mark-loading"
+        className="mark mark-loading"
         viewBox="0 0 16 16"
         width="16"
         height="16"
@@ -29,7 +29,7 @@ export function StateMark({ state, label, loading = false }: StateMarkProps) {
 
   return (
     <svg
-      class={`mark mark-${state}`}
+      className={`mark mark-${state}`}
       viewBox="0 0 16 16"
       width="16"
       height="16"
@@ -40,18 +40,18 @@ export function StateMark({ state, label, loading = false }: StateMarkProps) {
       {state === "pass" && <circle cx="8" cy="8" r="4.25" />}
       {state === "fail" && (
         <>
-          <rect x="2.5" y="2.5" width="11" height="11" rx="1" class="mark-frame" />
+          <rect x="2.5" y="2.5" width="11" height="11" rx="1" className="mark-frame" />
           <path d="M2.5 13.5 L13.5 2.5 L13.5 12.5 Q13.5 13.5 12.5 13.5 Z" />
         </>
       )}
       {state === "unknown" && (
         <>
-          <rect x="2.5" y="2.5" width="11" height="11" rx="1" class="mark-frame" />
-          <path d="M5 13.5 L13.5 5 M2.5 10 L10 2.5" class="mark-hatch" />
+          <rect x="2.5" y="2.5" width="11" height="11" rx="1" className="mark-frame" />
+          <path d="M5 13.5 L13.5 5 M2.5 10 L10 2.5" className="mark-hatch" />
         </>
       )}
       {state === "not_applicable" && <circle cx="8" cy="8" r="1.4" />}
-      {state === "pending" && <circle cx="8" cy="8" r="4.25" class="mark-ring" />}
+      {state === "pending" && <circle cx="8" cy="8" r="4.25" className="mark-ring" />}
     </svg>
   );
 }
