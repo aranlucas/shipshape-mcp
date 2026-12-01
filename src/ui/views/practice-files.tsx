@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type StateUpdater } from "preact/hooks";
+import { useRef, useState, type Dispatch, type StateUpdater } from "preact/hooks";
 
 export interface Draft {
   yaml: string;
@@ -8,23 +8,6 @@ export interface Draft {
 
 type Tab = { kind: "yaml" } | { kind: "instructions" } | { kind: "file"; index: number };
 
-/** Tab inserts two spaces so YAML can be indented without leaving the editor. */
-function indentOnTab(event: KeyboardEvent) {
-  if (event.key !== "Tab" || event.shiftKey) {
-    return;
-  }
-
-  const area = event.currentTarget;
-
-  if (!(area instanceof HTMLTextAreaElement)) {
-    return;
-  }
-
-  event.preventDefault();
-  area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
-  area.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
 interface PracticeFilesProps {
   draft: Draft;
   setDraft: Dispatch<StateUpdater<Draft>>;
@@ -33,6 +16,7 @@ interface PracticeFilesProps {
 export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
   const [tab, setTab] = useState<Tab>({ kind: "yaml" });
   const [newPath, setNewPath] = useState("");
+  const releaseTab = useRef(false);
 
   const tabValue =
     tab.kind === "yaml"
@@ -47,6 +31,23 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
       : tab.kind === "instructions"
         ? "instructions.md"
         : `files/${draft.files[tab.index]?.path ?? ""}`;
+
+  function handleEditorKey(event: KeyboardEvent) {
+    const leaveEditor = releaseTab.current;
+    releaseTab.current = event.key === "Escape";
+
+    if (event.key !== "Tab" || event.shiftKey || leaveEditor) {
+      return;
+    }
+
+    const area = event.currentTarget;
+
+    if (area instanceof HTMLTextAreaElement) {
+      event.preventDefault();
+      area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+      updateTab(area.value);
+    }
+  }
 
   function updateTab(value: string) {
     setDraft((previous) => {
@@ -113,9 +114,17 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
               : undefined
           }
           onInput={(event) => updateTab(event.currentTarget.value)}
-          onKeyDown={indentOnTab}
+          aria-describedby="editor-keyboard-hint"
+          onKeyDown={handleEditorKey}
+          onBlur={() => {
+            releaseTab.current = false;
+          }}
         />
       </label>
+
+      <p class="hint" id="editor-keyboard-hint">
+        Tab indents. Press Escape, then Tab to leave the editor.
+      </p>
 
       <div class="file-tools">
         {tab.kind === "file" ? (

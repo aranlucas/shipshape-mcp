@@ -96,7 +96,30 @@ async function clickButton(label: string) {
   await flushQueries();
 }
 
+function tabKeyDown() {
+  return new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+}
+
 describe("practice editor queries and mutations", () => {
+  it("lets a keyboard user leave the editor after indenting", async () => {
+    await mount();
+    const area = yamlArea();
+    area.setSelectionRange(0, 0);
+    const original = area.value;
+    const indent = tabKeyDown();
+    await act(() => {
+      area.dispatchEvent(indent);
+    });
+    expect(indent.defaultPrevented).toBe(true);
+    expect(area.value).toBe(`  ${original}`);
+
+    area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const leave = tabKeyDown();
+    area.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(false);
+    expect(area.value).toBe(`  ${original}`);
+  });
+
   it("does not redirect back to a new practice after leaving a pending save", async () => {
     window.history.replaceState(null, "", "/app/practices/new");
     let complete!: (value: CatalogWriteResponse) => void;
