@@ -1,8 +1,7 @@
 import type { OAuthStateStore } from "./oauth-security";
 
 export interface EvaluationMessage {
-  /** Missing only on messages published before durable jobs were deployed. */
-  jobId?: string;
+  jobId: string;
   repo: string;
   installationId: number;
   reason: "push" | "catalog" | "sweep" | "manual" | "installation";
