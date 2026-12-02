@@ -2,13 +2,14 @@
 
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { assert, afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { MCP_RESOURCE } from "@/config";
 import type { AppEnv } from "@/env";
 import worker from "@/index";
 import { AUTH_SCOPE, authTokenFixture, type AuthTokenFixture } from "@test/helpers/auth-token";
 
 // SAFETY: the Workers test bindings supply AppEnv; each request overrides external Auth settings.
 const appEnv = env as AppEnv;
+// The PUBLIC_ORIGIN default in cloudflare.config.ts, which the test Worker uses.
+const MCP_RESOURCE = "https://shipshape-mcp.aranlucas.workers.dev/mcp";
 const unexpected: string[] = [];
 const outgoing: Pick<Request, "url" | "json" | "text">[] = [];
 let auth: AuthTokenFixture;

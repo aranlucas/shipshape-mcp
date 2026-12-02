@@ -185,14 +185,6 @@ async function makeDue() {
   ).run();
 }
 
-function requiredJobId(body: EvaluationMessage): string {
-  if (!body.jobId) {
-    throw new Error("Missing job ID");
-  }
-
-  return body.jobId;
-}
-
 async function leaseFor(id: string) {
   const lease = await jobs.claimJob(appEnv.DB, id);
 
@@ -268,8 +260,8 @@ describe("durable evaluation jobs", () => {
     const spies = queueSpies();
     await enqueueRepositories(appEnv, repos, "push");
     const body = spies.messages()[0];
-    const lease = await leaseFor(requiredJobId(body));
-    expect(await jobs.claimJob(appEnv.DB, requiredJobId(body))).toBeNull();
+    const lease = await leaseFor(body.jobId);
+    expect(await jobs.claimJob(appEnv.DB, body.jobId)).toBeNull();
     const evaluateMock = vi.spyOn(evaluate, "evaluateRepository");
     await runQueue([body]);
     expect(evaluateMock).not.toHaveBeenCalled();
@@ -393,9 +385,7 @@ describe("durable evaluation jobs", () => {
     await appEnv.DB.prepare("DELETE FROM repositories").run();
     await runQueue(spies.messages());
     expect(evaluateMock).not.toHaveBeenCalled();
-    expect((await jobs.readJob(appEnv.DB, requiredJobId(spies.messages()[0])))?.status).toBe(
-      "superseded",
-    );
+    expect((await jobs.readJob(appEnv.DB, spies.messages()[0].jobId))?.status).toBe("superseded");
     expect(await pending()).toMatchObject({ pending: 0 });
   });
 
@@ -568,7 +558,7 @@ describe("durable evaluation jobs", () => {
     await enqueueRepositories(appEnv, repos, "sweep");
     const body = spies.messages()[0];
     await runQueue([body]);
-    expect((await jobs.readJob(appEnv.DB, requiredJobId(body)))?.available_at).toBeGreaterThan(
+    expect((await jobs.readJob(appEnv.DB, body.jobId))?.available_at).toBeGreaterThan(
       Date.now() + 599_000,
     );
     await runQueue([body]);
@@ -603,23 +593,20 @@ describe("durable evaluation jobs", () => {
     expect(await pending()).toMatchObject({ pending: 0 });
   });
 
-  it("adopts old deliveries idempotently and forces installation permission checks", async () => {
-    await seed();
-    queueSpies();
+  it("forces installation permission checks and ignores a duplicate delivery", async () => {
+    const [repo] = await seed();
+    const spies = queueSpies();
     const evaluateMock = vi.spyOn(evaluate, "evaluateRepository").mockResolvedValue("skipped");
 
-    const body: EvaluationMessage = {
-      repo: "octo/demo",
-      installationId: 1,
-      reason: "installation",
-    };
+    await enqueueRepositories(appEnv, [repo], "installation");
+    const [message] = spies.messages();
 
-    await runQueue([body]);
-    await runQueue([body]);
+    await runQueue([message]);
+    await runQueue([message]);
     expect(evaluateMock).toHaveBeenCalledTimes(1);
     expect(evaluateMock).toHaveBeenCalledWith(
       appEnv,
-      body.repo,
+      repo.fullName,
       expect.objectContaining({ force: true }),
     );
   });
