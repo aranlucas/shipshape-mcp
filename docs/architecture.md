@@ -3,8 +3,8 @@
 Shipshape keeps GitHub evaluation out of the dashboard and MCP read path so
 stored results remain available when GitHub is slow. Both interfaces share the
 [response contract](../src/api/contract.ts) and
-[view builders](../src/practices/views.ts). Authentication and the catalog write
-boundary are specified in [SECURITY.md](../SECURITY.md).
+[view builders](../src/practices/views.ts). Authentication is described in
+[setup](setup.md#central-auth); the catalog write boundary in [SECURITY.md](../SECURITY.md).
 
 ```text
 signed webhook -- await ingress Queue -- inventory / catalog
@@ -93,10 +93,9 @@ the parent's run and attempt budget; creation and parent completion are transact
 Progress derives from job states. Repeated completion cannot decrement pending
 twice, and each run completes independently. Terminal failures remain in D1 with
 bounded diagnostics; deliberately terminal jobs are acknowledged and may never
-enter a dead-letter queue. See [rollout and recovery](setup.md#8-durable-job-rollout-and-recovery)
-for consumer pausing, failed-job queries, and replay guidance.
+enter a dead-letter queue. See [failed evaluation jobs](setup.md#8-failed-evaluation-jobs)
+for failed-job queries and replay guidance.
 
 [Deployment configuration](../cloudflare.config.ts) owns concurrency, retries,
 queues, and cron schedules. [Setup](setup.md#7-branch-previews) covers the separate,
-read-only preview resources. [Architecture decisions](research/cloudflare-architecture-assessment.md)
-explain why the service retains this topology and what would justify expansion.
+read-only preview resources.

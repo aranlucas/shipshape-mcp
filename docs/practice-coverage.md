@@ -26,6 +26,4 @@ Keep these gaps visible when interpreting results or designing new checks:
 
 Built-ins ship alongside their evaluators. A private catalog override blocks
 built-in updates even when it is an identical copy. Preserve owner exceptions
-when updating overrides; reset to the built-in only when that is intended. The
-[evidence behind personal preferences](recurring-preferences.md) explains why
-some rules are portfolio-wide and others remain application-specific.
+when updating overrides; reset to the built-in only when that is intended.

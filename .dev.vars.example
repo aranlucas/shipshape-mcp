@@ -1,8 +1,6 @@
 # Copy to .dev.vars for local development. Never commit real credentials.
-GITHUB_APP_ID=""
-BETTER_AUTH_ISSUER="https://auth.aranlucas.workers.dev/api/auth"
-BETTER_AUTH_JWKS_URL="https://auth.aranlucas.workers.dev/api/auth/jwks"
+# Text bindings (GITHUB_APP_ID, OWNER_GITHUB_ID, BETTER_AUTH_*) default in cloudflare.config.ts;
+# export them in your shell to override.
 # PKCS#8 PEM, newlines as \n. Convert GitHub's key: openssl pkcs8 -topk8 -nocrypt -in app.pem
 GITHUB_APP_PRIVATE_KEY=""
 GITHUB_WEBHOOK_SECRET=""
-OWNER_GITHUB_ID=""

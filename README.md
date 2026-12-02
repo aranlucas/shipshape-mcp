@@ -23,8 +23,8 @@ fail. It includes the failing checks as evidence and lists unknown results separ
 The [dashboard](https://shipshape-mcp.aranlucas.workers.dev/app) and MCP use
 [central Auth](https://auth.aranlucas.workers.dev/). Connect GitHub on its
 [account page](https://auth.aranlucas.workers.dev/account) before signing in.
-See [authentication setup and migration](docs/auth-migration.md) for the
-resource, scope, owner gate, and client reconnection requirements.
+[Central Auth setup](docs/setup.md#central-auth) covers the resource, scope and
+owner gate.
 
 ## Practices
 
@@ -42,22 +42,23 @@ repositories; dashboard edits write only to the allowlisted catalog repository.
 
 ```bash
 pnpm install --frozen-lockfile
-cp .dev.vars.example .dev.vars
-pnpm types
 pnpm check
 ```
+
+`pnpm check` runs typecheck, lint, format check, tests, a preview build and a
+production deploy dry run. It never applies migrations or deploys.
 
 For dashboard work without credentials, run `pnpm ui:dev` and open
 `http://localhost:5200/app/`. It uses fixture data.
 
-For the full Worker, follow [local setup](docs/setup.md#6-local-development),
-including development Auth configuration and local migrations. Run
-`pnpm ui:build` before `pnpm dev` so the Worker can serve the dashboard bundle.
+For the full Worker, copy `.dev.vars.example` to `.dev.vars` and follow
+[local setup](docs/setup.md#6-local-development), including development Auth
+configuration and local migrations. Run `pnpm ui:build` before `pnpm dev` so the
+Worker can serve the dashboard bundle.
 
 [Deployment setup](docs/setup.md#4-configure-deployed-secrets-and-text-bindings)
 covers production releases, migration safety, and Workers Builds.
 
 - [Architecture and consistency boundaries](docs/architecture.md)
-- [Contributing](CONTRIBUTING.md)
 - [Security and private reporting](SECURITY.md)
-- [Product roadmap](ROADMAP.md)
+- [Roadmap](ROADMAP.md)

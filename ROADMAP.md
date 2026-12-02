@@ -1,32 +1,29 @@
-# Shipshape feature roadmap
+# Roadmap
 
-Updated 2026-10-26. Proposed release order, not delivery dates or evidence of customer demand. Targets below are pilot decision gates, not measured results.
+## Now
 
-## User and outcome
+- **Fix-next list on the dashboard:** see the ranked `maintenance_priorities` queue on the overview page, not only over MCP and `/app/api/priorities`.
+- **Accepted exceptions:** mark one repository's failure as accepted, with a reason, and see it as accepted instead of failing or vanishing.
 
-A maintainer with many repositories who needs to know which few changes are worth doing next and whether they actually helped.
+## Next
 
-## Prioritized releases
+- **Draft fix pull requests:** open a draft PR that applies a practice's `files/` template to a failing repository, from the dashboard or MCP.
+- **Refresh one repository over MCP:** let an agent re-check a repository after pushing a fix, then read the new result.
+- **Result history:** see when a repository started or stopped failing a practice.
 
-| Order | Feature                                   | User value and scope                                                                                                                                      | Release acceptance                                                                                                            |
-| ----- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Now   | A prioritized maintenance inbox           | Group repeated findings into a small queue with affected repositories, evidence, likely user impact and estimated effort. Keep unknown findings separate. | A maintainer can select the top three actions and explain why they outrank the rest without reading every repository report.  |
-| Next  | Preview a change before creating work     | Show the exact proposed file/settings changes, applicability limits and expected verification before an explicitly requested draft PR.                    | The preview is bound to the assessed commit; creating a draft never silently broadens repository scope or merges it.          |
-| Next  | Verify outcomes and suppress repeat noise | Compare before/after evaluations and track accepted exceptions with an owner and review date.                                                             | Completed fixes leave the queue only after verification; stale evidence and expired exceptions return with a specific reason. |
-| Later | A useful weekly portfolio brief           | Summarize regressions, resolved problems and the next few decisions with a fixed reading budget.                                                          | The brief explains material changes and omits unchanged low-value findings; delivery is opt-in.                               |
+## Later
 
-## Measure value before expanding
+- **Weekly digest:** get an opt-in summary of new failures and fixes.
+- **Ruleset-aware required checks:** `single-ci-workflow` reads required checks from rulesets, not only classic branch protection.
 
-Track maintainer minutes per accepted action, fraction of recommendations accepted, duplicate/noise dismissals and findings resolved per week. Proposed pilot gate: a top-three queue is reviewed in under five minutes and at least two actions are judged worth their effort.
+## Known bugs
 
-Collect the baseline before building the first slice. Use voluntary pilot feedback and minimal aggregate events; do not log private content or credentials to measure adoption. If the first workflow is not used again, revisit the problem before adding the later features. Revenue impact is unvalidated.
-
-## Next shippable slice
-
-Build the ranked inbox from existing evaluations; include an explicit “not worth fixing” feedback action before adding automated remediation.
-
-## Dependencies and deliberate limits
-
-No blanket compliance score as a proxy for business value. No automatic merge or mass rollout. Keep repository-specific exceptions and private-repository access boundaries; use the existing catalog rather than another custom scanner.
-
-Fix requests should remain independent of the eventual agent transport.
+- A failed catalog reload cancels the whole daily sweep (`src/scheduled.ts`).
+- A committed save, delete or reset returns 500 if the follow-up catalog reload fails, inviting a duplicate commit (`src/api/routes.ts`).
+- Every overview poll and MCP request re-runs the built-in requeue batch against D1 (`requeueIfBuiltInsChanged`).
+- Never-evaluated cells are `unknown` in MCP and `practice_detail` counts, but `pending` in the dashboard.
+- `appliesTo.languages` matches case-sensitively, unlike `owners`.
+- `evaluation_runs` and `evaluation_jobs` are never pruned.
+- Each unauthenticated `GET /app/login` writes KV state and may register an Auth client.
+- Evaluator changes leave stale results unless `EVALUATOR_VERSION` is bumped by hand.
+- The `hono@4` override pins 4.13.19, below the manifest's `^4.13.21`.

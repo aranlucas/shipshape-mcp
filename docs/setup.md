@@ -24,7 +24,7 @@ The App permissions are:
 | Metadata       | Read-only      | List repositories available to an installation                             |
 | Contents       | Read and write | Read repository files; write practice edits only in the catalog repository |
 | Administration | Read-only      | Read merge settings, security analysis, rulesets, and branch protection    |
-| Pull requests  | Read-only      | Future links to pull requests for fixes                                    |
+| Pull requests  | Read-only      | Not used by the code today                                                 |
 
 Contents write is required at the App level because GitHub permissions are
 App-wide. Shipshape enforces the write boundary in code: catalog writes are
@@ -85,12 +85,13 @@ For another instance, put the returned D1 UUID in `package.json`'s
 [`src/deployment-resources.ts`](../src/deployment-resources.ts). Align queue names
 and triggers in [`cloudflare.config.ts`](../cloudflare.config.ts) if renamed.
 Apply all checked-in migrations before enabling consumers; the release commands
-below do this for production. See [durable-job rollout](#8-durable-job-rollout-and-recovery)
-when upgrading an existing deployment.
+below do this for production.
 
 ## 4. Configure deployed secrets and text bindings
 
-Set the text values in the deployment environment:
+Text bindings are read from the build environment by
+[`cloudflare.config.ts`](../cloudflare.config.ts), which falls back to this
+instance's values. For another instance, export them before building:
 
 ```sh
 export GITHUB_APP_ID='<app-id>'
@@ -124,17 +125,16 @@ repository.
 `PUBLIC_ORIGIN` is the deployed Worker origin and is used to build the OAuth
 dashboard callback, resource identifier, and same-origin write checks. The webhook URL uses the same origin.
 
-Configure central Auth first using [the auth contract and migration guide](auth-migration.md).
-Declare the exact `/mcp` resource and `/callback/web` redirect for this instance.
+Configure central Auth before signing in; see [Central Auth](#central-auth).
 Shipshape needs no dashboard client secret.
 
 `MCP_ALLOWED_ORIGINS` is an optional JSON array of additional browser origins.
 The Worker's own origin is always allowed. Origin-less native clients are
 accepted; other browser origins must be configured explicitly.
 
-The existing `OAUTH_KV` binding retains its deployed name and is still required
-for installation-token caching, dashboard client registration, browser-bound
-PKCE state, and hashed session records. OAuth grants now belong to Auth.
+The `OAUTH_KV` binding keeps its historical name. It caches installation tokens
+and the dashboard's Auth client registration, and holds browser-bound PKCE state
+and hashed session records. MCP client grants live in Auth, not here.
 
 Secrets must be configured on the production Worker as well as on any Preview.
 A successful Preview deployment does not configure production credentials.
@@ -186,6 +186,41 @@ After deployment, sign in and choose **Find my repositories**. On an empty
 database this imports the App's installed repositories, loads the catalog,
 and queues their first checks. The production queue consumer must be deployed
 for those checks to complete; a Preview alone cannot process them.
+
+### Central Auth
+
+Shipshape is an OAuth resource server. The central Auth Worker
+([sidequest-labs/auth](https://github.com/sidequest-labs/auth)) owns GitHub
+sign-in, account linking, consent, client registration, tokens and revocation.
+Repository access uses the GitHub App's installation tokens, not user tokens.
+
+| Setting                    | Value                                                      |
+| -------------------------- | ---------------------------------------------------------- |
+| Issuer                     | `https://auth.aranlucas.workers.dev/api/auth`              |
+| JWKS                       | `${issuer}/jwks`                                           |
+| Public client registration | `${issuer}/oauth2/register`                                |
+| Shipshape resource         | `https://shipshape-mcp.aranlucas.workers.dev/mcp`          |
+| Scope                      | `shipshape:access`                                         |
+| Dashboard callback         | `https://shipshape-mcp.aranlucas.workers.dev/callback/web` |
+
+Auth must declare that resource and scope, allow public PKCE client registration
+for it, and add `github_id` (the numeric account ID as a string) and
+`github_login` claims only for a verified linked GitHub account. Link the owner's
+GitHub account on [Auth's account page](https://auth.aranlucas.workers.dev/account)
+before signing in. Shipshape verifies the signature, issuer, exact resource
+audience, `at+jwt` type, expiry and scope, then compares `github_id` with
+`OWNER_GITHUB_ID`. It rejects proof-bound tokens and any other account.
+
+The dashboard registers a public client with an exact callback, caches its ID in
+KV for a day, and signs in with code + S256 PKCE. Its cookie holds only an opaque
+secret; KV stores a hash of it, the verified GitHub identity, and an expiry no
+later than the Auth access token's. No access, refresh or GitHub token is stored.
+Login state is a KV `get` then `delete`, which is not an atomic consume-once;
+PKCE and the browser binding are what protect it.
+
+Local and preview deployments derive their callback and resource from
+`PUBLIC_ORIGIN`, or the request origin when it is empty. Declare those exact URLs
+on a development Auth instance; production Auth does not trust other origins.
 
 ## 5. Create the private catalog repository
 
@@ -239,26 +274,18 @@ for file in migrations/*.sql; do
 done
 ```
 
-`.dev.vars` uses dotenv syntax and is loaded by local Cloudflare development
-for secret bindings. It is ignored by Git and must never contain production
-credentials in a commit. The text bindings `GITHUB_APP_ID`,
-`BETTER_AUTH_ISSUER`, `BETTER_AUTH_JWKS_URL`, and `OWNER_GITHUB_ID` are read from `process.env` by
-`cloudflare.config.ts`, so export those values before starting `pnpm dev` if
-you do not put them in the config's development environment.
+`.dev.vars` (dotenv syntax, ignored by Git) holds the two secrets. Text
+bindings such as `GITHUB_APP_ID` and `OWNER_GITHUB_ID` come from the shell
+environment when `cloudflare.config.ts` is evaluated and otherwise default to
+this instance's values; export them before `pnpm dev` to override.
 
-Cloudflare's local-development behavior is specific about process variables:
-if no `.dev.vars` file is present, set
-`CLOUDFLARE_INCLUDE_PROCESS_ENV=true` to include the process environment as
-local development variables. Choose `.dev.vars` or process-environment loading
-for a session; do not rely on both sources silently overriding each other.
-
-For a direct localhost server, set both `PUBLIC_ORIGIN` and `PORTLESS_URL` to
-the server origin before starting Vite. `PUBLIC_ORIGIN` controls OAuth and
-same-origin write checks; `PORTLESS_URL` controls local MCP metadata defaults.
+`pnpm dev` runs under Portless, which sets `PORTLESS_URL`; in development
+`PUBLIC_ORIGIN` defaults to it. When running Vite directly, set `PUBLIC_ORIGIN`
+to the local server origin. It controls the OAuth callback, the MCP resource and
+same-origin write checks.
 
 Before opening the dashboard, configure the local `/mcp` resource and exact
-`/callback/web` redirect in a development Auth instance. The production Auth
-resource policy accepts only declared resources. Keep the GitHub webhook URL
+`/callback/web` redirect in a development Auth instance. Keep the GitHub webhook URL
 aligned with the local `PUBLIC_ORIGIN`. Local D1 and Queue
 simulations are safe for development; use the configured Cloudflare resources
 only when you intentionally test the deployed integration.
@@ -269,8 +296,7 @@ only when you intentionally test the deployed integration.
 or cron triggers, which Cloudflare Previews do not support. The dashboard
 login and MCP discovery use the incoming Preview origin. Configure that exact
 `https://<preview-host>/mcp` resource and `/callback/web` redirect in a test Auth
-instance before testing sign-in. The production Auth policy accepts only its
-declared resource URLs; it does not automatically trust preview origins.
+instance before testing sign-in.
 
 Preview secrets are separate from production secrets. The pinned `cf` CLI has
 no preview-secret upload command. For this operation, use Wrangler's Preview
@@ -314,17 +340,7 @@ is disabled. Previews have no consumers or cron triggers. Seed the preview D1
 catalog/results with test data, and use local simulation for the full processing
 flow. A preview never writes the configured GitHub catalog through its API.
 
-## 8. Durable-job rollout and recovery
-
-Apply `0006_evaluation_jobs.sql` through the normal release entrypoint and create
-the ingress/dead-letter queues above before enabling the new Worker. For the
-first rollout, pause the evaluation consumer and let existing invocations finish
-before migrating/deploying; resume it after deployment. This avoids an old
-Worker invocation publishing unguarded results while new generations are active.
-Old queued messages are accepted and adopted into the job ledger once. A Worker
-code rollback still leaves D1 data in place; the old version cannot enforce the
-new generation checks, so keep consumers paused when reverting across this
-migration boundary.
+## 8. Failed evaluation jobs
 
 Queue publication failures do not undo accepted jobs. The minute trigger
 redispatches the outbox and recovers expired ten-minute leases. Persisted job
@@ -340,8 +356,7 @@ FROM evaluation_jobs WHERE status = 'failed' ORDER BY completed_at DESC;
 ```
 
 A dashboard Refresh creates a new run to retry after fixing the underlying
-issue. Do not reset the aggregate pending counter manually. Reconciliation
-repairs it from job state, including counters left by pre-migration messages.
-Inspect both dead-letter queues after an ingress/platform outage and replay
-failed ingress events with their original delivery IDs. Acknowledged terminal
-evaluation jobs remain in D1 for diagnosis and do not automatically enter a DLQ.
+issue. Do not reset the aggregate pending counter manually; reconciliation
+repairs it from job state. After an ingress or platform outage, inspect both
+dead-letter queues and replay failed ingress events with their original delivery
+IDs. Terminal evaluation jobs stay in D1 for diagnosis and never enter a DLQ.
