@@ -7,7 +7,7 @@ Central Auth owns GitHub social sign-in and explicit account linking at
 resource-bound `shipshape:access` JWTs from the configured Auth issuer, with
 GitHub identity claims matching `OWNER_GITHUB_ID`. Dashboard code exchanges use
 PKCE and browser-bound state; local sessions expire with the issued access
-token. Existing Shipshape OAuth grants must be replaced by reconnecting clients.
+token.
 
 Repository access comes from a GitHub App installed on the owner's personal and
 organization accounts, so the service can evaluate private repositories without
@@ -22,8 +22,7 @@ Cloudflare Queue.
 The dashboard can write practice definitions, but the GitHub App's Contents
 write capability is restricted in application code to the configured private
 catalog repository (`CATALOG_REPO`, normally `aranlucas/practices`). The Worker
-does not write to evaluated repositories. Fix requests remain disabled and are
-shown as “coming soon” until their separate sub-project is implemented.
+does not write to evaluated repositories.
 
 Please report vulnerabilities through GitHub's private vulnerability reporting
 flow for this repository. Do not include active credentials in a public issue.

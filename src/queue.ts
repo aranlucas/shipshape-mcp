@@ -19,7 +19,6 @@ import { bundledBuiltIns } from "./practices/built-in";
 import { readStoredCatalog } from "./practices/catalog";
 import { evaluateRepository, EvaluationCooldown } from "./practices/evaluate";
 import {
-  getRepository,
   listRepositories,
   readResults,
   setResultsRetrying,
@@ -62,24 +61,6 @@ async function retryPractices(env: AppEnv, job: EvaluationJob, lease: JobLease):
   await createPracticeRetries(env.DB, job, lease, ids);
 
   return true;
-}
-
-/** Adopt old in-flight deliveries once, without trusting them as current job metadata. */
-async function jobIdFor(message: Message<EvaluationMessage>, env: AppEnv): Promise<string | null> {
-  if (message.body.jobId) {
-    return message.body.jobId;
-  }
-
-  const repo = await getRepository(env.DB, message.body.repo);
-
-  if (!repo) {
-    return null;
-  }
-
-  const runId = `legacy:${message.id}`;
-  await createRun(env.DB, [repo], message.body.reason, { id: runId });
-
-  return `${runId}:${repo.fullName}`;
 }
 
 async function evaluateJob(env: AppEnv, job: EvaluationJob, lease: JobLease): Promise<void> {
@@ -147,14 +128,7 @@ async function evaluateJob(env: AppEnv, job: EvaluationJob, lease: JobLease): Pr
 
 async function handleMessage(message: Message<EvaluationMessage>, env: AppEnv): Promise<void> {
   try {
-    const id = await jobIdFor(message, env);
-
-    if (!id) {
-      message.ack();
-
-      return;
-    }
-
+    const id = message.body.jobId;
     const lease = await claimJob(env.DB, id);
 
     if (lease) {
