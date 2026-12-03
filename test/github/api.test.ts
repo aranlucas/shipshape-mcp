@@ -11,6 +11,7 @@ import { GitHubRefInputSchema, RepositoryCoordinatesSchema } from "@/github/sche
 describe("GitHub API boundaries", () => {
   it("recovers a transient 500 with bounded retries", async () => {
     advanceRetryTimers();
+
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ message: "temporary failure" }, { status: 500 }))
@@ -28,6 +29,7 @@ describe("GitHub API boundaries", () => {
     "bounds retries for HTTP %s without retrying permission or feature errors",
     async (status) => {
       advanceRetryTimers();
+
       const fetcher = vi.fn(() =>
         Promise.resolve(Response.json({ message: "unavailable" }, { status })),
       );

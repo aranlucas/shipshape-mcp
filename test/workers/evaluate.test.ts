@@ -393,6 +393,7 @@ describe("evaluateRepository", () => {
 
   it("retries a transient content read and persists a passing presence-only dependency result", async () => {
     advanceRetryTimers();
+
     const practice = validPractice("oxforge", "files", [
       { type: "dependency", file: "package.json", name: "@aranlucas/oxforge" },
     ]);
