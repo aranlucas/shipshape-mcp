@@ -1,3 +1,4 @@
+import { advanceRetryTimers } from "@test/helpers/retry-timers";
 import { Octokit } from "octokit";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -9,6 +10,7 @@ import { GitHubRefInputSchema, RepositoryCoordinatesSchema } from "@/github/sche
 
 describe("GitHub API boundaries", () => {
   it("recovers a transient 500 with bounded retries", async () => {
+    advanceRetryTimers();
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(Response.json({ message: "temporary failure" }, { status: 500 }))
@@ -25,6 +27,7 @@ describe("GitHub API boundaries", () => {
   it.each([500, 502, 503, 504, 401, 403, 404, 409, 422, 429])(
     "bounds retries for HTTP %s without retrying permission or feature errors",
     async (status) => {
+      advanceRetryTimers();
       const fetcher = vi.fn(() =>
         Promise.resolve(Response.json({ message: "unavailable" }, { status })),
       );

@@ -1,3 +1,4 @@
+import { advanceRetryTimers } from "@test/helpers/retry-timers";
 import { queueSendResponse } from "@test/helpers/queue";
 import type { JsonValue } from "@test/helpers/json";
 import { createExecutionContext, createMessageBatch, env, getQueueResult } from "cloudflare:test";
@@ -499,6 +500,7 @@ describe("durable evaluation jobs", () => {
   });
 
   it("recovers transient GitHub failures through targeted practice deliveries", async () => {
+    advanceRetryTimers();
     const repos = await seed();
     const spies = queueSpies();
     mockGitHub(500);

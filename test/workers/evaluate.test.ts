@@ -1,3 +1,4 @@
+import { advanceRetryTimers } from "@test/helpers/retry-timers";
 import type { JsonValue } from "@test/helpers/json";
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -391,6 +392,7 @@ describe("evaluateRepository", () => {
   });
 
   it("retries a transient content read and persists a passing presence-only dependency result", async () => {
+    advanceRetryTimers();
     const practice = validPractice("oxforge", "files", [
       { type: "dependency", file: "package.json", name: "@aranlucas/oxforge" },
     ]);
@@ -841,6 +843,7 @@ describe("evaluateRepository", () => {
     "/repos/octo/demo/branches/main",
     "/repos/octo/demo/branches/main/protection",
   ])("requests a queue retry after exhausting HTTP 500 reads at %s", async (path) => {
+    advanceRetryTimers();
     await seed(
       catalog([
         validPractice("readme", "files", [
@@ -867,6 +870,7 @@ describe("evaluateRepository", () => {
   });
 
   it("retries one practice without reading or rewriting completed practices", async () => {
+    advanceRetryTimers();
     await seed(
       catalog([
         validPractice("readme", "files", [
