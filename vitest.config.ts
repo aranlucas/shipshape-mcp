@@ -13,6 +13,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: "node",
+          pool: "vmThreads",
+          sequence: { shuffle: { files: true } },
           include: ["test/**/*.test.ts"],
           exclude: ["test/workers/**"],
         },
