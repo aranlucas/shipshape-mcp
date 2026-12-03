@@ -31,6 +31,7 @@ jobs:
         with:
           runtime: node@26
           cache: true
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
           require-lockfile: true
 
       - name: Generate Worker types
@@ -62,6 +63,7 @@ jobs:
         with:
           runtime: node@26
           cache: true
+          save-cache: false
           require-lockfile: true
       - run: pnpm test:e2e
       - name: Upload browser regression evidence
