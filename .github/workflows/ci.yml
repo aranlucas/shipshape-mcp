@@ -63,7 +63,6 @@ jobs:
           runtime: node@26
           cache: true
           require-lockfile: true
-      - run: pnpm exec e2e-web install chromium --with-deps
       - run: pnpm test:e2e
       - name: Upload browser regression evidence
         if: ${{ !cancelled() }}
