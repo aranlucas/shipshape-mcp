@@ -8,11 +8,13 @@ const testMigrations = await readD1Migrations("./migrations");
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
+    sequence: { shuffle: { files: true } },
     projects: [
       {
         extends: true,
         test: {
           name: "node",
+          pool: "vmThreads",
           include: ["test/**/*.test.ts"],
           exclude: ["test/workers/**"],
         },
