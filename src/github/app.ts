@@ -68,7 +68,15 @@ export async function createAppJwt(
   return `${header}.${payload}.${base64Url(signature)}`;
 }
 
-export async function installationToken(env: AppEnv, installationId: number): Promise<string> {
+type InstallationTokenEnv = Pick<
+  AppEnv,
+  "OAUTH_KV" | "GITHUB_APP_ID" | "GITHUB_APP_PRIVATE_KEY" | "GITHUB_API_VERSION"
+>;
+
+export async function installationToken(
+  env: InstallationTokenEnv,
+  installationId: number,
+): Promise<string> {
   const cacheKey = `app:installation-token:${installationId}`;
   const cached = await env.OAUTH_KV.get(cacheKey);
 
