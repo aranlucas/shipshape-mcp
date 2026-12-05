@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppJwt, InstallationUnavailableError, installationToken } from "@/github/app";
-import type { AppEnv } from "@/env";
 import { TEST_PRIVATE_KEY_PEM, TEST_PUBLIC_KEY_PEM } from "@test/helpers/app-key";
 
 interface TestKv {
@@ -13,21 +12,12 @@ interface PutOptions {
   expirationTtl?: number;
 }
 
-function createTestEnv(kv: TestKv, apiVersion?: string): AppEnv {
-  // SAFETY: this fixture only exercises App JWT and KV behavior; unrelated bindings are inert.
+function createTestEnv(kv: TestKv, apiVersion?: string): Parameters<typeof installationToken>[0] {
+  // SAFETY: the KV fixture implements every operation used by installationToken.
   return {
-    OAUTH_KV: kv as AppEnv["OAUTH_KV"],
-    DB: {} as D1Database,
-    WEBHOOKS: {} as Queue<never>,
-    EVALUATIONS: {} as Queue<never>,
+    OAUTH_KV: kv as Parameters<typeof installationToken>[0]["OAUTH_KV"],
     GITHUB_APP_ID: "1",
     GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY_PEM,
-    BETTER_AUTH_ISSUER: "https://auth.aranlucas.workers.dev",
-    BETTER_AUTH_JWKS_URL: "https://auth.aranlucas.workers.dev/api/auth/jwks",
-    GITHUB_WEBHOOK_SECRET: "synthetic-webhook-secret",
-    OWNER_GITHUB_ID: "1001",
-    CATALOG_REPO: "owner/repository",
-    ALLOWED_INSTALLATION_ACCOUNTS: "owner",
     GITHUB_API_VERSION: apiVersion,
   };
 }
