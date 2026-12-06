@@ -89,7 +89,7 @@
     "previewD1DatabaseId": "d9f85ed7-f9fa-47a4-aee9-1bc417b54a06",
     "previewOAuthKvId": "eae3f06d7a774790aefdc63002170fef"
   },
-  "packageManager": "pnpm@12.14.0",
+  "packageManager": "pnpm@12.26.0",
   "reactDoctor": {
     "ignore": {
       "files": [
