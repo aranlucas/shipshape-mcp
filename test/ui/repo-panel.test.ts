@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { createElement } from "react";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OverviewResponse, RepoDetailResponse, RepoSummary } from "@/api/contract";
 import { api, ApiError } from "@/ui/api";
@@ -217,6 +217,49 @@ describe("repository panel during overview polling", () => {
     await flushQueries();
     expect(container.textContent).toContain("Other check");
     expect(repoRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("matches repository links against the inventory regardless of case", async () => {
+    window.history.replaceState(null, "", "/app/repos/AranLucas/Vienna-Travel");
+    vi.spyOn(api, "overview").mockResolvedValue(overview(0));
+    vi.spyOn(api, "repo").mockResolvedValue(detail());
+    await mount();
+    expect(container.textContent).toContain("Original check");
+  });
+
+  it("drops the previous installation's checks when the inventory changes during refresh", async () => {
+    const pending = deferred<RepoDetailResponse>();
+
+    const replacement = {
+      ...other,
+      owner: "new-owner",
+      fullName: "new-owner/other",
+      url: "https://github.com/new-owner/other",
+    };
+
+    vi.spyOn(api, "overview")
+      .mockResolvedValueOnce(overview())
+      .mockResolvedValue({
+        ...overview(0),
+        repos: [replacement],
+        results: {},
+      });
+    vi.spyOn(api, "repo").mockResolvedValueOnce(detail()).mockReturnValue(pending.promise);
+    await mount();
+    expect(container.textContent).toContain("Original check");
+
+    fireEvent.click(within(container).getByRole("button", { name: "Refresh" }));
+    await flushQueries();
+    expect(container.textContent).toContain("Refreshing…");
+    await poll();
+    await flushQueries();
+    expect(container.textContent).toContain("new-owner");
+    expect(container.textContent).not.toContain("Original check");
+
+    pending.resolve(detail(vienna, "Late check"));
+    await flushQueries();
+    expect(container.textContent).not.toContain("Late check");
+    expect(client.getQueryData<OverviewResponse>(overviewQuery.queryKey)?.results).toEqual({});
   });
 
   it("keeps stale idle results until refresh across focus, reconnect, and panel navigation", async () => {

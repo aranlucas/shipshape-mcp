@@ -16,8 +16,7 @@ import { StateMark } from "./state-mark";
 import { QueryStatus } from "./query-status";
 
 interface RepoPanelProps {
-  owner: string;
-  name: string;
+  summary: RepoSummary;
   overview: OverviewResponse;
   onRefresh: (repo?: string) => void;
   refreshing: boolean;
@@ -283,7 +282,11 @@ function useRepositoryDetail(owner: string, name: string, overview: OverviewResp
 
     const latest = response.data;
     client.setQueryData<OverviewResponse>(queryKeys.overview, (current) => {
-      if (!current || current.catalog.sha !== latest.catalog.sha) {
+      if (
+        !current ||
+        current.catalog.sha !== latest.catalog.sha ||
+        !current.repos.some((item) => item.fullName === latest.repo.fullName)
+      ) {
         return current;
       }
 
@@ -305,9 +308,8 @@ function useRepositoryDetail(owner: string, name: string, overview: OverviewResp
   return { query, reload };
 }
 
-export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: RepoPanelProps) {
-  const fullName = `${owner}/${name}`;
-  const summary = overview.repos.find((item) => item.fullName === fullName);
+export function RepoPanel({ summary, overview, onRefresh, refreshing }: RepoPanelProps) {
+  const { owner, name, fullName } = summary;
   const { query, reload } = useRepositoryDetail(owner, name, overview);
   const detail = query.data ?? null;
 
@@ -360,33 +362,29 @@ export function RepoPanel({ owner, name, overview, onRefresh, refreshing }: Repo
           </button>
         </header>
 
-        {repo && (
-          <dl className="facts">
-            <div>
-              <dt>Visibility</dt>
-              <dd>{repo.private ? "Private" : "Public"}</dd>
-            </div>
-            <div>
-              <dt>Language</dt>
-              <dd>{repo.language ?? "None detected"}</dd>
-            </div>
-            <div>
-              <dt>Branch</dt>
-              <dd>{repo.defaultBranch}</dd>
-            </div>
-            <div>
-              <dt>Checked</dt>
-              <dd>{timeAgo(checkedAt)}</dd>
-            </div>
-          </dl>
-        )}
+        <dl className="facts">
+          <div>
+            <dt>Visibility</dt>
+            <dd>{repo.private ? "Private" : "Public"}</dd>
+          </div>
+          <div>
+            <dt>Language</dt>
+            <dd>{repo.language ?? "None detected"}</dd>
+          </div>
+          <div>
+            <dt>Branch</dt>
+            <dd>{repo.defaultBranch}</dd>
+          </div>
+          <div>
+            <dt>Checked</dt>
+            <dd>{timeAgo(checkedAt)}</dd>
+          </div>
+        </dl>
 
         <div className="panel-actions">
-          {repo && (
-            <a className="button button-quiet" href={repo.url} target="_blank" rel="noreferrer">
-              Open on GitHub
-            </a>
-          )}
+          <a className="button button-quiet" href={repo.url} target="_blank" rel="noreferrer">
+            Open on GitHub
+          </a>
           <button
             type="button"
             className="button button-quiet"

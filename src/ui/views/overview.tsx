@@ -136,7 +136,12 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
     return ownerTallies.length > 0 ? [{ owner: name, tallies: ownerTallies }] : [];
   });
 
-  const selected = repo ? `${repo.owner}/${repo.name}` : null;
+  const requested = repo ? `${repo.owner}/${repo.name}`.toLowerCase() : null;
+
+  const selected = requested
+    ? overview.repos.find((item) => item.fullName.toLowerCase() === requested)
+    : null;
+
   const hidden = tallies.length - active.length;
 
   if (overview.repos.length === 0) {
@@ -177,6 +182,8 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
   return (
     <>
       <OverviewStatus summary={summary} practices={overview.practices} />
+
+      {repo && !selected && <p role="status">Repository not found.</p>}
 
       <div className="board">
         <PracticeRail
@@ -248,7 +255,7 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
               overview={overview}
               practices={practices}
               groups={groups}
-              selected={selected}
+              selected={selected?.fullName ?? null}
               highlight={hovered ?? focus?.id ?? null}
             />
           ) : (
@@ -272,10 +279,9 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
         </section>
       </div>
 
-      {repo && (
+      {selected && (
         <RepoPanel
-          owner={repo.owner}
-          name={repo.name}
+          summary={selected}
           overview={overview}
           onRefresh={onRefresh}
           refreshing={refreshing}
