@@ -117,6 +117,10 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
     a === login ? -1 : b === login ? 1 : a.localeCompare(b),
   );
 
+  if (owner && !owners.includes(owner)) {
+    setOwner("");
+  }
+
   const needle = query.trim().toLowerCase();
   const columns = practiceGroups(overview.practices);
   const practices = columns.flatMap((group) => group.practices);

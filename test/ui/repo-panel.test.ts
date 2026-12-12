@@ -14,10 +14,10 @@ import { App } from "@/ui/app";
 import { createQueryClient, overviewQuery, repoQuery } from "@/ui/queries";
 import { navigate } from "@/ui/router";
 
-function repository(name: string): RepoSummary {
+function repository(name: string, owner = "aranlucas"): RepoSummary {
   return {
-    fullName: `aranlucas/${name}`,
-    owner: "aranlucas",
+    fullName: `${owner}/${name}`,
+    owner,
     name,
     private: false,
     archived: false,
@@ -25,7 +25,7 @@ function repository(name: string): RepoSummary {
     language: "TypeScript",
     defaultBranch: "main",
     pushedAt: null,
-    url: `https://github.com/aranlucas/${name}`,
+    url: `https://github.com/${owner}/${name}`,
   };
 }
 
@@ -147,6 +147,35 @@ async function poll() {
   });
   await act(() => Promise.resolve());
 }
+
+it("keeps an available owner across refreshes and forgets a removed owner", async () => {
+  window.history.replaceState(null, "", "/app/");
+  const team = repository("library", "team");
+  const initial = { ...overview(0), repos: [vienna, team] };
+  client.setQueryData(overviewQuery.queryKey, initial);
+  await mount();
+
+  const board = within(container);
+  const owner = () => board.getByRole("combobox", { name: "Owner" });
+  fireEvent.change(owner(), { target: { value: team.owner } });
+
+  client.setQueryData(overviewQuery.queryKey, { ...initial, repos: [vienna, other, team] });
+  await flushQueries();
+  expect(owner()).toHaveProperty("value", team.owner);
+  expect(board.getByRole("link", { name: team.name })).toBeDefined();
+  expect(board.queryByRole("link", { name: other.name })).toBeNull();
+
+  client.setQueryData(overviewQuery.queryKey, overview(0));
+  await flushQueries();
+  expect(owner()).toHaveProperty("value", "");
+  expect(board.getByRole("link", { name: vienna.name })).toBeDefined();
+
+  client.setQueryData(overviewQuery.queryKey, initial);
+  await flushQueries();
+  expect(owner()).toHaveProperty("value", "");
+  expect(board.getByRole("link", { name: vienna.name })).toBeDefined();
+  expect(board.getByRole("link", { name: team.name })).toBeDefined();
+});
 
 describe("repository panel during overview polling", () => {
   it("refreshes only the selected repository while preserving the view and other cached results", async () => {
