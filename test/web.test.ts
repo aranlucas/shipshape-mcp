@@ -30,7 +30,7 @@ function environment() {
     OAUTH_KV: kv,
     BETTER_AUTH_ISSUER: auth.issuer,
     BETTER_AUTH_JWKS_URL: auth.jwksUrl,
-    OWNER_GITHUB_ID: "1001",
+    OWNER_SUB: "auth-user-1",
     PUBLIC_ORIGIN: ORIGIN,
   };
 
@@ -115,8 +115,8 @@ describe("website companion", () => {
     const { login, authorize, requests } = await beginLogin(env);
 
     expect(login.status).toBe(302);
-    expect(authorize.origin).toBe(auth.issuer);
-    expect(authorize.pathname).toBe("/oauth2/authorize");
+    expect(authorize.origin).toBe(new URL(auth.issuer).origin);
+    expect(authorize.pathname).toBe("/api/auth/oauth2/authorize");
     expect(authorize.searchParams.get("client_id")).toBe(CLIENT_ID);
     expect(authorize.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/callback/web`);
     expect(authorize.searchParams.get("response_type")).toBe("code");
@@ -156,25 +156,16 @@ describe("website companion", () => {
     });
   });
 
-  it("registers a new client when the Auth issuer changes", async () => {
+  it("refuses an alternate issuer before registering a client", async () => {
     const { env } = environment();
     const { fetchMock } = await beginLogin(env);
-    const issuer = "https://other-auth.example/api/auth";
-    fetchMock.mockResolvedValueOnce(
-      Response.json({ client_id: "other-issuer-client" }, { status: 201 }),
-    );
-
-    const response = await webHandler(new Request(`${ORIGIN}/app/login`), {
-      ...env,
-      BETTER_AUTH_ISSUER: issuer,
-      BETTER_AUTH_JWKS_URL: `${issuer}/jwks`,
-    });
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1]?.[0]).toEqual(new URL(`${issuer}/oauth2/register`));
-    expect(new URL(response.headers.get("Location") ?? "").searchParams.get("client_id")).toBe(
-      "other-issuer-client",
-    );
+    await expect(
+      webHandler(new Request(`${ORIGIN}/app/login`), {
+        ...env,
+        BETTER_AUTH_ISSUER: "https://other-auth.example/api/auth",
+      }),
+    ).rejects.toThrow(/Invalid/iu);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("rejects registration redirects without forwarding registration to another host", async () => {
@@ -229,10 +220,19 @@ describe("website companion", () => {
       headers: { Cookie: `__Host-shipshape-session=${session}` },
     });
 
-    expect(await readSession(kv, request)).toEqual({ login: "aranlucas", userId: 1001 });
+    expect(await readSession(kv, request)).toEqual({
+      login: "aranlucas",
+      userId: 1001,
+      subject: "auth-user-1",
+    });
     const record = put.mock.calls.find(([key]) => key.startsWith("web:session:"));
     const stored: unknown = JSON.parse(record?.[1] ?? "null");
-    expect(stored).toMatchObject({ login: "aranlucas", userId: 1001, expiresAt });
+    expect(stored).toMatchObject({
+      login: "aranlucas",
+      userId: 1001,
+      subject: "auth-user-1",
+      expiresAt,
+    });
     expect(stored).toHaveProperty("createdAt");
     expect(record?.[1]).not.toContain("token");
     expect(record?.[0]).not.toContain(session);
@@ -262,7 +262,7 @@ describe("website companion", () => {
   });
 
   it.each([
-    ["another owner", { github_id: "2002", github_login: "someone" }, 403],
+    ["another owner", { sub: "other" }, 403],
     ["unlinked GitHub account", { github_id: undefined }, 400],
     ["another OAuth client", { client_id: "other-client" }, 400],
     ["wrong resource", { aud: "https://other.example/mcp" }, 400],
@@ -314,6 +314,28 @@ describe("website companion", () => {
     expect(requests.filter((request) => request.url.endsWith("/oauth2/token"))).toHaveLength(1);
   });
 
+  it.each(["", "new-owner"])(
+    "rejects a stored session after OWNER_SUB changes to %j",
+    async (owner) => {
+      const { env, kv } = environment();
+
+      const secret = await createSession(kv, {
+        subject: "auth-user-1",
+        login: "aranlucas",
+        userId: 1001,
+      });
+
+      const response = await webHandler(
+        new Request(`${ORIGIN}/app/api/overview`, {
+          headers: { Cookie: `__Host-shipshape-session=${secret}` },
+        }),
+        { ...env, OWNER_SUB: owner },
+      );
+
+      expect(response.status).toBe(401);
+    },
+  );
+
   it("serves the dashboard shell with the signed-in login for every client route", async () => {
     const { env, kv } = environment();
 
@@ -332,7 +354,12 @@ describe("website companion", () => {
         throw new Error("Unexpected asset socket connection");
       }),
     };
-    const secret = await createSession(kv, { login: "aranlucas", userId: 1001 });
+
+    const secret = await createSession(kv, {
+      login: "aranlucas",
+      userId: 1001,
+      subject: "auth-user-1",
+    });
 
     const paths = [
       "/app",
@@ -373,7 +400,12 @@ describe("website companion", () => {
 
   it("explains a missing bundle and removes retired APIs and assets", async () => {
     const { env, kv } = environment();
-    const secret = await createSession(kv, { login: "aranlucas", userId: 1001 });
+
+    const secret = await createSession(kv, {
+      login: "aranlucas",
+      userId: 1001,
+      subject: "auth-user-1",
+    });
 
     const page = await webHandler(
       new Request(`${ORIGIN}/app`, {
@@ -395,7 +427,12 @@ describe("website companion", () => {
     "refuses unsafe authenticated API requests from %s",
     async (origin) => {
       const { env, kv } = environment();
-      const secret = await createSession(kv, { login: "aranlucas", userId: 1001 });
+
+      const secret = await createSession(kv, {
+        login: "aranlucas",
+        userId: 1001,
+        subject: "auth-user-1",
+      });
 
       const headers = new Headers({
         Cookie: `__Host-shipshape-session=${secret}`,
@@ -422,7 +459,13 @@ describe("website companion", () => {
 
   it("keeps sign-out same-origin protected and deletes the local session on success", async () => {
     const { env, kv } = environment();
-    const secret = await createSession(kv, { login: "aranlucas", userId: 1001 });
+
+    const secret = await createSession(kv, {
+      login: "aranlucas",
+      userId: 1001,
+      subject: "auth-user-1",
+    });
+
     const headers = { Cookie: `__Host-shipshape-session=${secret}` };
 
     const crossSite = new Request(`${ORIGIN}/app/logout`, {

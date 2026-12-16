@@ -175,7 +175,7 @@ describe("external Auth resource server", () => {
     const login = await dispatch(`${origin}/app/login`, {}, previewEnv);
     expect(login.status).toBe(302);
     const authorize = new URL(login.headers.get("Location") ?? "");
-    expect(authorize.origin).toBe(auth.issuer);
+    expect(authorize.origin).toBe(new URL(auth.issuer).origin);
     expect(authorize.searchParams.get("redirect_uri")).toBe(`${origin}/callback/web`);
     expect(authorize.searchParams.get("resource")).toBe(`${origin}/mcp`);
   });
@@ -225,8 +225,8 @@ describe("external Auth resource server", () => {
     expect(await response.text()).toContain('"practices_overview"');
   });
 
-  it("rejects another GitHub account even when the signed login matches the owner", async () => {
-    const token = await auth.sign({ aud: MCP_RESOURCE, github_id: "2002" });
+  it("rejects a different subject with the owner’s linked GitHub account", async () => {
+    const token = await auth.sign({ aud: MCP_RESOURCE, sub: "other" });
     const response = await dispatch(MCP_RESOURCE, mcpRequest(token));
     expect(response.status).toBe(403);
     expect(await response.text()).toBe("Forbidden");

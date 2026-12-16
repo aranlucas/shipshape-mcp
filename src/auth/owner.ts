@@ -1,13 +1,7 @@
 import { z } from "zod";
 
 import type { AppEnv } from "../env";
-
-export interface OwnerIdentity {
-  login: string;
-  userId: number;
-}
-
-const OwnerIdSchema = z.coerce.number().int().positive();
+import { logger } from "../logger";
 
 const AccountIdSchema = z
   .string()
@@ -58,8 +52,14 @@ export function isAllowedAccount(
   return allowedAccountIds(env).has(accountId);
 }
 
-export function isOwner(env: Pick<AppEnv, "OWNER_GITHUB_ID">, identity: OwnerIdentity): boolean {
-  const configured = OwnerIdSchema.safeParse(env.OWNER_GITHUB_ID);
+export function isOwner(env: Pick<AppEnv, "OWNER_SUB">, subject: string): boolean {
+  const owner = env.OWNER_SUB;
 
-  return configured.success && configured.data === identity.userId;
+  if (!owner?.trim()) {
+    logger.error("OWNER_SUB is required for Shipshape access");
+
+    return false;
+  }
+
+  return owner === subject;
 }

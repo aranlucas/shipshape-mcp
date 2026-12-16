@@ -72,14 +72,11 @@ gh api users/aranlucas --jq .id     # 6351530
 gh api orgs/sidequest-labs --jq .id # 343125132
 ```
 
-Find the numeric GitHub user ID for the owner account:
-
-```sh
-gh api user --jq .id
-```
-
-Use that value as `OWNER_GITHUB_ID`. The owner gate compares the signed-in
-GitHub user ID with this value; a different GitHub account receives `403`.
+Set `OWNER_SUB` to the owner's shared Auth user ID (the exact `sub` claim).
+Keep the numeric GitHub IDs for installation filtering only. A missing or blank
+subject binding denies access. When upgrading, set the new secret first, deploy,
+verify dashboard and MCP access, then remove the old GitHub owner setting.
+Existing dashboard sessions lack a subject and require a fresh sign-in.
 
 ## 3. Create Cloudflare resources
 
@@ -112,9 +109,6 @@ instance's values. For another instance, export them before building:
 
 ```sh
 export GITHUB_APP_ID='<app-id>'
-export BETTER_AUTH_ISSUER=https://auth.aranlucas.workers.dev/api/auth
-export BETTER_AUTH_JWKS_URL=https://auth.aranlucas.workers.dev/api/auth/jwks
-export OWNER_GITHUB_ID='<numeric-owner-id>'
 ```
 
 Set the secret bindings with the installed CLI. Keep the values in local shell
@@ -122,9 +116,11 @@ variables or a password manager and never paste real values into this guide or
 the repository:
 
 ```sh
+export OWNER_SUB='<shared-auth-user-id>'
 export GITHUB_APP_PRIVATE_KEY="$(<app.pkcs8.pem)"
 export GITHUB_WEBHOOK_SECRET='<webhook-secret>'
 
+cf workers secrets update OWNER_SUB --worker shipshape-mcp --text "$OWNER_SUB"
 cf workers secrets update GITHUB_APP_PRIVATE_KEY --worker shipshape-mcp --text "$GITHUB_APP_PRIVATE_KEY"
 cf workers secrets update GITHUB_WEBHOOK_SECRET --worker shipshape-mcp --text "$GITHUB_WEBHOOK_SECRET"
 ```
@@ -159,7 +155,7 @@ and hashed session records. MCP client grants live in Auth, not here.
 
 Secrets must be configured on the production Worker as well as on any Preview.
 A successful Preview deployment does not configure production credentials.
-To upload the App secrets together with a production deployment, put them in a
+To upload all three secrets together with a production deployment, put them in a
 protected JSON file outside the repository and use:
 
 ```sh
@@ -228,13 +224,13 @@ Auth must declare that resource and scope, allow public PKCE client registration
 for it, and add `github_id` (the numeric account ID as a string) and
 `github_login` claims only for a verified linked GitHub account. Link the owner's
 GitHub account on [Auth's account page](https://auth.aranlucas.workers.dev/account)
-before signing in. Shipshape verifies the signature, issuer, exact resource
-audience, `at+jwt` type, expiry and scope, then compares `github_id` with
-`OWNER_GITHUB_ID`. It rejects proof-bound tokens and any other account.
+before signing in. Shipshape verifies the RS256 signature, pinned issuer, exact resource
+audience, `at+jwt` type, expiry and scope, then compares `sub` with
+`OWNER_SUB`. It rejects proof-bound tokens and any other account.
 
 The dashboard registers a public client with an exact callback, caches its ID in
 KV for a day, and signs in with code + S256 PKCE. Its cookie holds only an opaque
-secret; KV stores a hash of it, the verified GitHub identity, and an expiry no
+secret; KV stores a hash of it, the verified subject and GitHub identity, and an expiry no
 later than the Auth access token's. No access, refresh or GitHub token is stored.
 Login state is a KV `get` then `delete`, which is not an atomic consume-once;
 PKCE and the browser binding are what protect it.
@@ -295,8 +291,8 @@ for file in migrations/*.sql; do
 done
 ```
 
-`.dev.vars` (dotenv syntax, ignored by Git) holds the two secrets. Text
-bindings such as `GITHUB_APP_ID` and `OWNER_GITHUB_ID` come from the shell
+`.dev.vars` (dotenv syntax, ignored by Git) holds all three secrets. Text
+bindings such as `GITHUB_APP_ID` and `CATALOG_REPO` come from the shell
 environment when `cloudflare.config.ts` is evaluated and otherwise default to
 this instance's values; export them before `pnpm dev` to override.
 
@@ -322,7 +318,7 @@ instance before testing sign-in.
 Preview secrets are separate from production secrets. The pinned `cf` CLI has
 no preview-secret upload command. For this operation, use Wrangler's Preview
 secret command with a protected JSON file containing `GITHUB_APP_PRIVATE_KEY`
-(PKCS#8) and `GITHUB_WEBHOOK_SECRET`:
+(PKCS#8), `OWNER_SUB` and `GITHUB_WEBHOOK_SECRET`:
 
 ```sh
 pnpm dlx wrangler@4.152.0 preview secret bulk /secure/path/preview-secrets.json \

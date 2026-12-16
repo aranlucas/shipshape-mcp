@@ -1,6 +1,8 @@
 # Copy to .dev.vars for local development. Never commit real credentials.
-# Text bindings (GITHUB_APP_ID, OWNER_GITHUB_ID, BETTER_AUTH_*) default in cloudflare.config.ts;
+# Text bindings (GITHUB_APP_ID, CATALOG_REPO) default in cloudflare.config.ts;
 # export them in your shell to override.
+# Exact shared Auth user ID (sub). Access is denied when blank.
+OWNER_SUB=
 # PKCS#8 PEM, newlines as \n. Convert GitHub's key: openssl pkcs8 -topk8 -nocrypt -in app.pem
 GITHUB_APP_PRIVATE_KEY=""
 GITHUB_WEBHOOK_SECRET=""

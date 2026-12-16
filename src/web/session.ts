@@ -22,6 +22,7 @@ export const WEB_LOGIN_STATE_PREFIX = "web_";
 const encoder = new TextEncoder();
 
 const SessionRecordSchema = z.strictObject({
+  subject: z.string().min(1).max(256),
   login: GitHubOwnerInputSchema,
   userId: z.number().int().positive(),
   createdAt: z.number().int().safe(),
@@ -42,6 +43,7 @@ export type LoginStateData = Pick<
 >;
 
 export interface WebSession {
+  readonly subject: string;
   readonly login: string;
   readonly userId: number;
 }
@@ -75,6 +77,7 @@ export async function createSession(
   await kv.put(
     await sessionKey(secret),
     JSON.stringify({
+      subject: session.subject,
       login: session.login,
       userId: session.userId,
       createdAt: Date.now(),
@@ -117,7 +120,7 @@ export async function readSession(
     return null;
   }
 
-  return { login: record.login, userId: record.userId };
+  return { subject: record.subject, login: record.login, userId: record.userId };
 }
 
 export async function deleteSession(kv: OAuthStateStore, request: Request): Promise<void> {
