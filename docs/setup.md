@@ -23,13 +23,22 @@ The App permissions are:
 | -------------- | -------------- | -------------------------------------------------------------------------- |
 | Metadata       | Read-only      | List repositories available to an installation                             |
 | Contents       | Read and write | Read repository files; write practice edits only in the catalog repository |
-| Administration | Read-only      | Read merge settings, security analysis, rulesets, and branch protection    |
+| Administration | Read-only      | Read security analysis, rulesets, and branch protection                    |
 | Pull requests  | Read-only      | Not used by the code today                                                 |
 
 Contents write is required at the App level because GitHub permissions are
-App-wide. Shipshape enforces the write boundary in code: catalog writes are
-allowed only for `CATALOG_REPO` (normally `aranlucas/practices`). It does not
-write to the repositories being evaluated.
+App-wide. Shipshape narrows every installation token it mints, and GitHub
+enforces the narrower grant:
+
+- Inventory, catalog reads, and evaluation use a token limited to Metadata,
+  Contents, and Administration, all read-only. It is cached in `OAUTH_KV`.
+- A catalog write mints a token for that write alone. It has Contents write on
+  `CATALOG_REPO` (normally `aranlucas/practices`) and nothing else, and it is
+  never cached.
+
+GitHub's REST repository endpoint shows merge settings only to tokens with
+Contents write, so evaluation reads them through the GraphQL API instead. It
+does not write to the repositories being evaluated.
 
 Subscribe to these events:
 
@@ -54,6 +63,14 @@ against `GITHUB_WEBHOOK_SECRET` using the `X-Hub-Signature-256` header.
 Install the App on both `aranlucas` and `sidequest-labs`. Select **All
 repositories** in each installation. This gives inventory access to personal
 and organization repositories, including private repositories.
+
+Find the numeric account ID of each installation account for
+`ALLOWED_INSTALLATION_ACCOUNTS`:
+
+```sh
+gh api users/aranlucas --jq .id     # 6351530
+gh api orgs/sidequest-labs --jq .id # 343125132
+```
 
 Find the numeric GitHub user ID for the owner account:
 
@@ -112,9 +129,13 @@ cf workers secrets update GITHUB_APP_PRIVATE_KEY --worker shipshape-mcp --text "
 cf workers secrets update GITHUB_WEBHOOK_SECRET --worker shipshape-mcp --text "$GITHUB_WEBHOOK_SECRET"
 ```
 
-`ALLOWED_INSTALLATION_ACCOUNTS` is a comma-separated installation account
-allowlist, defaulting to `aranlucas,sidequest-labs`. Set it for another instance;
-installing the public App alone does not grant Shipshape access to an account.
+`ALLOWED_INSTALLATION_ACCOUNTS` is a comma-separated allowlist of numeric GitHub
+account IDs, defaulting to `6351530,343125132` (`aranlucas` and
+`sidequest-labs`). Set it for another instance; installing the public App alone
+does not grant Shipshape access to an account. Logins are refused: after a
+rename, anyone can register the old login and install the App under it. A login
+entry fails inventory sync and webhook handling with a configuration error, and
+the stored inventory is left untouched.
 
 `CATALOG_REPO` is configured as a text binding and defaults to
 `aranlucas/practices`. Set `CATALOG_REPO=owner/name` in the deployment
@@ -232,7 +253,7 @@ nothing but an initial commit:
 gh repo create aranlucas/practices --private --add-readme
 ```
 
-Install the GitHub App on it and include its owner in `ALLOWED_INSTALLATION_ACCOUNTS`.
+Install the GitHub App on it and include its owner's account ID in `ALLOWED_INSTALLATION_ACCOUNTS`.
 
 The catalog layout is `practices/<id>/practice.yml`, with optional
 `instructions.md` and `files/` content. The effective catalog is the built-ins

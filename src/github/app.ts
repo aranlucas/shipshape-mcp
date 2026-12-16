@@ -73,12 +73,35 @@ type InstallationTokenEnv = Pick<
   "OAUTH_KV" | "GITHUB_APP_ID" | "GITHUB_APP_PRIVATE_KEY" | "GITHUB_API_VERSION"
 >;
 
+/**
+ * What a token may do. GitHub enforces it: without `permissions`, a token gets every
+ * App permission, including the contents:write that catalog edits need.
+ */
+export type InstallationAccess = { kind: "read" } | { kind: "catalog-write"; repository: string };
+
+const READ_ACCESS: InstallationAccess = { kind: "read" };
+
+function tokenRequestBody(access: InstallationAccess) {
+  if (access.kind === "read") {
+    // Inventory, catalog reads and evaluation. Branch protection and security settings need administration:read.
+    return { permissions: { administration: "read", contents: "read", metadata: "read" } };
+  }
+
+  return {
+    repositories: [access.repository],
+    permissions: { contents: "write", metadata: "read" },
+  };
+}
+
 export async function installationToken(
   env: InstallationTokenEnv,
   installationId: number,
+  access: InstallationAccess = READ_ACCESS,
 ): Promise<string> {
-  const cacheKey = `app:installation-token:${installationId}`;
-  const cached = await env.OAUTH_KV.get(cacheKey);
+  // Write tokens are minted for each catalog write and never stored. The read key names its
+  // scope, so tokens cached under the old all-permission key are never served again.
+  const cacheKey = access.kind === "read" ? `app:installation-token:${installationId}:read` : null;
+  const cached = cacheKey ? await env.OAUTH_KV.get(cacheKey) : null;
 
   if (cached) {
     return cached;
@@ -97,9 +120,11 @@ export async function installationToken(
         headers: {
           Authorization: `Bearer ${jwt}`,
           Accept: "application/vnd.github+json",
+          "Content-Type": "application/json",
           "User-Agent": "shipshape-mcp",
           "X-GitHub-Api-Version": env.GITHUB_API_VERSION ?? GITHUB_API_VERSION,
         },
+        body: JSON.stringify(tokenRequestBody(access)),
       },
     );
   } catch {
@@ -115,20 +140,39 @@ export async function installationToken(
   }
 
   const parsed = tokenSchema.parse(await response.json());
-  const ttl = Math.max(1, Math.floor((Date.parse(parsed.expires_at) - Date.now()) / 1000) - 300);
-  await env.OAUTH_KV.put(cacheKey, parsed.token, { expirationTtl: ttl });
+
+  if (cacheKey) {
+    const ttl = Math.max(1, Math.floor((Date.parse(parsed.expires_at) - Date.now()) / 1000) - 300);
+    await env.OAUTH_KV.put(cacheKey, parsed.token, { expirationTtl: ttl });
+  }
 
   return parsed.token;
+}
+
+export interface InstallationClientOptions extends GitHubClientOptions {
+  /** Defaults to read-only access. */
+  access?: InstallationAccess;
 }
 
 export async function installationClient(
   env: AppEnv,
   installationId: number,
-  options: GitHubClientOptions = {},
+  { access, ...options }: InstallationClientOptions = {},
 ): Promise<GitHubOctokit> {
-  return createGitHubOctokit(await installationToken(env, installationId), undefined, options);
+  return createGitHubOctokit(
+    await installationToken(env, installationId, access),
+    undefined,
+    options,
+  );
 }
 
-export async function appClient(env: AppEnv): Promise<GitHubOctokit> {
-  return createGitHubOctokit(await createAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY));
+export async function appClient(
+  env: AppEnv,
+  options: GitHubClientOptions = {},
+): Promise<GitHubOctokit> {
+  return createGitHubOctokit(
+    await createAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY),
+    undefined,
+    options,
+  );
 }

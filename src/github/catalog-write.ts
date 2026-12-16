@@ -147,10 +147,14 @@ export async function commitCatalogChange(env: AppEnv, change: CatalogChange): P
     throw new Error("Catalog repository is not installed");
   }
 
-  const client = await installationClient(env, repository.installationId, { retry: false });
   const owner = repository.owner;
   const repo = repository.name;
   assertCatalogWrite(env, owner, repo);
+  // GitHub limits this token to contents:write on the catalog repository alone.
+  const client = await installationClient(env, repository.installationId, {
+    retry: false,
+    access: { kind: "catalog-write", repository: repo },
+  });
   const coordinates = routeParameters(owner, repo);
   const details = z
     .object({ default_branch: z.string().min(1) })

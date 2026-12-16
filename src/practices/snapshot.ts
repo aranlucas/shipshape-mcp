@@ -62,6 +62,68 @@ function readError(error: unknown): string {
   return status === undefined ? "File could not be read" : `GitHub returned HTTP ${status}`;
 }
 
+// The REST repository response omits merge settings unless the token has contents:write.
+// GraphQL reports them to the read-only evaluation token. Keys are the REST names checks use.
+const MERGE_SETTING_FIELDS = {
+  allow_auto_merge: "autoMergeAllowed",
+  allow_merge_commit: "mergeCommitAllowed",
+  allow_rebase_merge: "rebaseMergeAllowed",
+  allow_squash_merge: "squashMergeAllowed",
+  allow_update_branch: "allowUpdateBranch",
+  delete_branch_on_merge: "deleteBranchOnMerge",
+  merge_commit_message: "mergeCommitMessage",
+  merge_commit_title: "mergeCommitTitle",
+  squash_merge_commit_message: "squashMergeCommitMessage",
+  squash_merge_commit_title: "squashMergeCommitTitle",
+} as const;
+
+type MergeSettingKey = keyof typeof MERGE_SETTING_FIELDS;
+
+const MERGE_SETTINGS_QUERY = `query ($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) { ${Object.values(MERGE_SETTING_FIELDS).join(" ")} }
+}`;
+
+const MergeSettingsSchema = z.object({
+  repository: z.record(z.string(), z.union([z.boolean(), z.string()]).nullable()),
+});
+
+function isMergeSettingKey(key: string): key is MergeSettingKey {
+  return Object.hasOwn(MERGE_SETTING_FIELDS, key);
+}
+
+/** Adds the merge settings that checks need and REST withheld; any failure leaves them unknown. */
+async function withMergeSettings(
+  client: GitHubOctokit,
+  repo: StoredRepository,
+  settings: Record<string, unknown>,
+  keys: MergeSettingKey[],
+): Promise<Record<string, unknown>> {
+  const missing = keys.filter((key) => !Object.hasOwn(settings, key));
+
+  if (missing.length === 0) {
+    return settings;
+  }
+
+  try {
+    const { repository } = MergeSettingsSchema.parse(
+      await client.graphql<unknown>(MERGE_SETTINGS_QUERY, { owner: repo.owner, name: repo.name }),
+    );
+    const filled = { ...settings };
+
+    for (const key of missing) {
+      const value = repository[MERGE_SETTING_FIELDS[key]];
+
+      if (value !== undefined && value !== null) {
+        filled[key] = value;
+      }
+    }
+
+    return filled;
+  } catch {
+    return settings;
+  }
+}
+
 async function readProtection(
   client: GitHubOctokit,
   repo: StoredRepository,
@@ -213,7 +275,12 @@ export async function takeSnapshot(
         { owner: repo.owner, repo: repo.name },
         z.record(z.string(), z.unknown()),
       );
-      snapshot.settings = response.data;
+      const mergeKeys = practices.flatMap((practice) =>
+        practice.checks.flatMap((check) =>
+          check.type === "setting" && isMergeSettingKey(check.key) ? [check.key] : [],
+        ),
+      );
+      snapshot.settings = await withMergeSettings(client, repo, response.data, mergeKeys);
     } catch (error) {
       snapshot.settings = { error: readError(error) };
     }

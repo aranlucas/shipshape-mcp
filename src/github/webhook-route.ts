@@ -5,21 +5,28 @@ import { verifyWebhookSignature } from "./webhook";
 
 const MAX_WEBHOOK_BYTES = 5 * 1024 * 1024;
 
+// Accounts are matched by numeric ID: a renamed account's old login can be registered by someone else.
+const accountSchema = z.object({ id: z.number().int().positive() });
+
 const pushPayloadSchema = z.object({
   ref: z.string(),
-  repository: z.object({ full_name: z.string().min(1), default_branch: z.string().min(1) }),
+  repository: z.object({
+    full_name: z.string().min(1),
+    default_branch: z.string().min(1),
+    owner: accountSchema,
+  }),
   installation: z.object({ id: z.number().int().positive() }),
 });
 
 const repositoryEventSchema = z.object({
-  repository: z.object({ full_name: z.string().min(1) }),
+  repository: z.object({ full_name: z.string().min(1), owner: accountSchema }),
   installation: z.object({ id: z.number().int().positive() }),
 });
 
 const installationEventSchema = z.object({
   installation: z.object({
     id: z.number().int().positive(),
-    account: z.object({ login: z.string().min(1) }),
+    account: accountSchema,
   }),
 });
 
@@ -134,11 +141,10 @@ export async function handleWebhook(request: Request, env: AppEnv): Promise<Resp
 
   if (event === "push") {
     const push = pushPayloadSchema.parse(payload);
-    const owner = push.repository.full_name.split("/")[0] ?? "";
 
     if (
       push.ref !== `refs/heads/${push.repository.default_branch}` ||
-      !isAllowedAccount(env, owner)
+      !isAllowedAccount(env, push.repository.owner.id)
     ) {
       return new Response(null, { status: 202 });
     }
@@ -154,7 +160,7 @@ export async function handleWebhook(request: Request, env: AppEnv): Promise<Resp
   } else if (event === "repository") {
     const target = repositoryEventSchema.parse(payload);
 
-    if (!isAllowedAccount(env, target.repository.full_name.split("/")[0] ?? "")) {
+    if (!isAllowedAccount(env, target.repository.owner.id)) {
       return new Response(null, { status: 202 });
     }
 
@@ -167,7 +173,7 @@ export async function handleWebhook(request: Request, env: AppEnv): Promise<Resp
   } else {
     const installation = installationEventSchema.parse(payload).installation;
 
-    if (!isAllowedAccount(env, installation.account.login)) {
+    if (!isAllowedAccount(env, installation.account.id)) {
       return new Response(null, { status: 202 });
     }
 

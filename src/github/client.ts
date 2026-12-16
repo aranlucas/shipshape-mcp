@@ -33,11 +33,28 @@ const GITHUB_USER_AGENT = "shipshape-mcp-readiness-engine";
 const GITHUB_REQUEST_TIMEOUT_MS = 8_000;
 
 export interface GitHubClientOptions {
+  /** `"bounded"` and `false` never sleep on rate limits; use one when serving a request. */
   retry?: boolean | "bounded";
+  /** Deadline for each HTTP attempt. */
+  timeoutMs?: number;
 }
 
 interface PaginatedResponseData {
   total_count?: unknown;
+}
+
+/** Octokit has no working timeout option: it ignores `request.timeout` and only passes `request.signal` to fetch. */
+function fetchWithDeadline(
+  fetch: typeof globalThis.fetch | undefined,
+  timeoutMs: number,
+): typeof globalThis.fetch {
+  return (input, init) => {
+    const deadline = AbortSignal.timeout(timeoutMs);
+    const signal = init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline;
+
+    // Look the global up per call so it runs as a method and later test stubs apply.
+    return fetch ? fetch(input, { ...init, signal }) : globalThis.fetch(input, { ...init, signal });
+  };
 }
 
 export function createGitHubOctokit(
@@ -45,25 +62,19 @@ export function createGitHubOctokit(
   fetch?: typeof globalThis.fetch,
   clientOptions: GitHubClientOptions = {},
 ): GitHubOctokit {
-  const request: NonNullable<ConstructorParameters<typeof Octokit>[0]>["request"] = {
-    timeout: GITHUB_REQUEST_TIMEOUT_MS,
-  };
-
-  if (fetch) {
-    request.fetch = fetch;
-  }
-
   const configuration: NonNullable<ConstructorParameters<typeof Octokit>[0]> = {
     auth,
     userAgent: GITHUB_USER_AGENT,
-    request,
+    request: {
+      fetch: fetchWithDeadline(fetch, clientOptions.timeoutMs ?? GITHUB_REQUEST_TIMEOUT_MS),
+    },
   };
 
   if (clientOptions.retry === false) {
     configuration.retry = { enabled: false };
     configuration.throttle = { enabled: false };
   } else if (clientOptions.retry === "bounded") {
-    // Evaluations retry transient server/transport failures without long throttling waits.
+    // Retry transient server/transport failures (timeouts included) without long throttling waits.
     configuration.retry = {
       retries: 2,
       retryAfterBaseValue: 250,

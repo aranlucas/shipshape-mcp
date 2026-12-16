@@ -11,6 +11,7 @@ import type {
 import type { AppEnv } from "../env";
 import { syncInventory } from "../inventory/sync";
 import { CatalogWriteRefusedError, commitCatalogChange } from "../github/catalog-write";
+import type { GitHubClientOptions } from "../github/client";
 import { GitHubOwnerInputSchema, RepositoryCoordinatesSchema } from "../github/schemas";
 import { enqueueRepositories, requeueIfBuiltInsChanged } from "../queue";
 import {
@@ -110,9 +111,12 @@ function isKnownPractice(catalog: Catalog, id: string): CatalogPractice | undefi
   return catalog.practices.find((practice) => practice.id === id);
 }
 
+// A dashboard request fails fast instead of sleeping through a GitHub rate-limit window.
+const SERVING_REQUEST: GitHubClientOptions = { retry: "bounded" };
+
 // Results from an older catalog are hidden, so re-evaluate now instead of waiting for the push webhook.
 async function reloadCatalogAndRequeue(env: AppEnv): Promise<void> {
-  await loadCatalog(env);
+  await loadCatalog(env, SERVING_REQUEST);
   await enqueueRepositories(env, await listRepositories(env.DB), "catalog");
 }
 
@@ -204,7 +208,7 @@ async function handleRefresh(env: AppEnv, request: Request): Promise<Response> {
       : await listRepositories(env.DB);
 
   if (body.repo === undefined && repos.length === 0) {
-    repos = await syncInventory(env);
+    repos = await syncInventory(env, SERVING_REQUEST);
 
     if (repos.length === 0) {
       throw new ResponseError(
@@ -213,7 +217,7 @@ async function handleRefresh(env: AppEnv, request: Request): Promise<Response> {
       );
     }
 
-    await loadCatalog(env);
+    await loadCatalog(env, SERVING_REQUEST);
   }
 
   if (body.repo && repos.length === 0) {

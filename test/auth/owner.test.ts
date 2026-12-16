@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isAllowedAccount, isOwner } from "@/auth/owner";
+import { AllowlistConfigurationError, isAllowedAccount, isOwner } from "@/auth/owner";
 
 describe("owner gate", () => {
   it("matches the configured numeric GitHub id", () => {
@@ -15,17 +15,26 @@ describe("owner gate", () => {
 });
 
 describe("isAllowedAccount", () => {
-  const env = { ALLOWED_INSTALLATION_ACCOUNTS: " aranlucas, Sidequest-Labs ,," };
+  const env = { ALLOWED_INSTALLATION_ACCOUNTS: " 6351530, 343125132 ,," };
 
-  it("matches allowlisted accounts case-insensitively, ignoring spaces and blanks", () => {
-    expect(isAllowedAccount(env, "aranlucas")).toBe(true);
-    expect(isAllowedAccount(env, "sidequest-labs")).toBe(true);
-    expect(isAllowedAccount(env, "ARANLUCAS")).toBe(true);
+  it("matches allowlisted account IDs, ignoring spaces and blanks", () => {
+    expect(isAllowedAccount(env, 6351530)).toBe(true);
+    expect(isAllowedAccount(env, 343125132)).toBe(true);
   });
 
-  it("rejects other accounts and an empty login", () => {
-    expect(isAllowedAccount(env, "stranger")).toBe(false);
-    expect(isAllowedAccount(env, "")).toBe(false);
-    expect(isAllowedAccount({ ALLOWED_INSTALLATION_ACCOUNTS: "" }, "aranlucas")).toBe(false);
+  it("rejects other account IDs and an empty allowlist", () => {
+    expect(isAllowedAccount(env, 9)).toBe(false);
+    expect(isAllowedAccount(env, 635153)).toBe(false);
+    expect(isAllowedAccount({ ALLOWED_INSTALLATION_ACCOUNTS: "" }, 6351530)).toBe(false);
   });
+
+  // A renamed account's login can be registered by anyone, so a login entry must not match.
+  it.each(["aranlucas", "6351530,sidequest-labs", "0", "-5", "12.5"])(
+    "refuses a non-ID allowlist entry in %j instead of matching it",
+    (configured) => {
+      expect(() =>
+        isAllowedAccount({ ALLOWED_INSTALLATION_ACCOUNTS: configured }, 6351530),
+      ).toThrow(AllowlistConfigurationError);
+    },
+  );
 });

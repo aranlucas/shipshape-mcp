@@ -46,17 +46,34 @@ interface SnapshotClientOptions {
   contents?: Record<string, { content: string; size?: number } | { error: number }>;
   settings?: Record<string, boolean>;
   protection?: boolean;
+  /** GraphQL `repository` fields. */
+  graphql?: Record<string, boolean | string>;
+  graphqlStatus?: number;
 }
 
 function snapshotClient(options: SnapshotClientOptions = {}) {
   const calls: URL[] = [];
+  const graphqlBodies: unknown[] = [];
 
   const client = createGitHubOctokit(
     "synthetic-token",
     (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input.toString());
       calls.push(url);
-      expect(init?.method ?? (input instanceof Request ? input.method : "GET")).toBe("GET");
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+      // Only the GraphQL settings query may POST; every REST read is a GET.
+      expect(method).toBe(url.pathname === "/graphql" ? "POST" : "GET");
+
+      if (url.pathname === "/graphql") {
+        return new Request(url, init).json().then((body: unknown) => {
+          graphqlBodies.push(body);
+
+          return options.graphqlStatus
+            ? response({ message: "unavailable" }, options.graphqlStatus)
+            : response({ data: { repository: options.graphql ?? {} } });
+        });
+      }
 
       if (url.pathname === "/repos/octo/demo") {
         return Promise.resolve(response({ ...repository, ...options.settings }));
@@ -137,7 +154,7 @@ function snapshotClient(options: SnapshotClientOptions = {}) {
     { retry: false },
   );
 
-  return { client, calls };
+  return { client, calls, graphqlBodies };
 }
 
 describe("filesNeeded", () => {
@@ -369,6 +386,79 @@ describe("takeSnapshot API reads", () => {
 
     expect(snapshot.settings).toEqual(expect.objectContaining({ allow_squash_merge: true }));
     expect(fixture.calls.filter((url) => url.pathname === "/repos/octo/demo")).toHaveLength(1);
+  });
+
+  it("reads merge settings that REST withholds from the read-only token through GraphQL", async () => {
+    // The fixture, like REST without contents:write, omits these keys.
+    expect(repository).not.toHaveProperty("allow_squash_merge");
+    expect(repository).not.toHaveProperty("delete_branch_on_merge");
+
+    const fixture = snapshotClient({
+      graphql: { squashMergeAllowed: true, deleteBranchOnMerge: false, autoMergeAllowed: true },
+    });
+
+    const squash = check({ type: "setting", key: "allow_squash_merge", equals: true });
+    const deleteBranch = check({ type: "setting", key: "delete_branch_on_merge", equals: true });
+
+    const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [
+      practice([squash, deleteBranch]),
+    ]);
+
+    expect(fixture.graphqlBodies).toEqual([
+      expect.objectContaining({ variables: { owner: "octo", name: "demo" } }),
+    ]);
+    expect(snapshot.settings).toEqual(
+      expect.objectContaining({ allow_squash_merge: true, delete_branch_on_merge: false }),
+    );
+    expect(runCheck(squash, snapshot, {}).state).toBe("pass");
+    expect(runCheck(deleteBranch, snapshot, {}).state).toBe("fail");
+    // Only settings a check reads are added.
+    expect(snapshot.settings).not.toHaveProperty("allow_auto_merge");
+  });
+
+  it("keeps merge settings that REST discloses without asking GraphQL", async () => {
+    const fixture = snapshotClient({
+      settings: { allow_squash_merge: false },
+      graphql: { squashMergeAllowed: true },
+    });
+
+    const squash = check({ type: "setting", key: "allow_squash_merge", equals: true });
+
+    const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [practice([squash])]);
+
+    expect(fixture.graphqlBodies).toEqual([]);
+    expect(snapshot.settings).toEqual(expect.objectContaining({ allow_squash_merge: false }));
+    expect(runCheck(squash, snapshot, {}).state).toBe("fail");
+  });
+
+  it("does not ask GraphQL when no merge setting is checked", async () => {
+    const fixture = snapshotClient();
+
+    await takeSnapshot(fixture.client, snapshotRepository, [
+      practice([
+        check({
+          type: "setting",
+          key: "security_and_analysis.secret_scanning.status",
+          equals: "enabled",
+        }),
+      ]),
+    ]);
+
+    expect(fixture.graphqlBodies).toEqual([]);
+  });
+
+  it("leaves a withheld merge setting unknown when GraphQL fails", async () => {
+    const fixture = snapshotClient({ graphqlStatus: 502 });
+    const squash = check({ type: "setting", key: "allow_squash_merge", equals: true });
+
+    const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [practice([squash])]);
+
+    expect(runCheck(squash, snapshot, {})).toMatchObject({
+      state: "unknown",
+      detail: "GitHub did not disclose this setting.",
+    });
+    // The REST settings still serve other checks.
+    expect(snapshot.settings).toEqual(expect.objectContaining({ allow_merge_commit: true }));
   });
 
   it("reads branch protection when a branch-protection check exists", async () => {

@@ -48,10 +48,10 @@ const repository = (owner: string, name: string, options: RepositoryOptions = {}
 });
 
 const installations = [
-  { id: 1, account: { login: "aranlucas", type: "User" } },
-  { id: 2, account: { login: "sidequest-labs", type: "Organization" } },
+  { id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } },
+  { id: 2, account: { id: 343125132, login: "sidequest-labs", type: "Organization" } },
   // A public App can be installed by anyone; this account is not allowlisted.
-  { id: 3, account: { login: "stranger", type: "User" } },
+  { id: 3, account: { id: 3003, login: "stranger", type: "User" } },
 ];
 
 describe("repository inventory", () => {
@@ -304,7 +304,7 @@ describe("repository inventory", () => {
 
         if (request.method === "GET" && url.pathname === "/app/installations") {
           return Promise.resolve(
-            jsonResponse([{ id: 1, account: { login: "aranlucas", type: "User" } }]),
+            jsonResponse([{ id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } }]),
           );
         }
 
@@ -368,5 +368,92 @@ describe("repository inventory", () => {
     expect(
       await env.DB.prepare("SELECT COUNT(*) AS count FROM repositories").first<CountRow>(),
     ).toMatchObject({ count: 2_000 });
+  });
+
+  it("follows allowlisted account IDs, not logins, across a rename", async () => {
+    // The allowlisted account was renamed, and a stranger registered its old login.
+    const renamed = [
+      { id: 1, account: { id: 6351530, login: "renamed-owner", type: "User" } },
+      { id: 4, account: { id: 4004, login: "aranlucas", type: "User" } },
+    ];
+    const requestedPaths: string[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, requestInit?: RequestInit) => {
+      const request = new Request(input, requestInit);
+      const url = new URL(request.url);
+      const jsonResponse = (body: JsonValue) => {
+        const response = Response.json(body);
+        Object.defineProperty(response, "url", { value: url.toString() });
+        return response;
+      };
+
+      requestedPaths.push(url.pathname);
+
+      if (request.method === "POST" && url.pathname.endsWith("/access_tokens")) {
+        return Promise.resolve(
+          jsonResponse({ token: "installation-token-1", expires_at: "2030-01-01T00:00:00Z" }),
+        );
+      }
+
+      if (request.method === "GET" && url.pathname === "/app/installations") {
+        return Promise.resolve(jsonResponse(renamed));
+      }
+
+      if (request.method === "GET" && url.pathname === "/installation/repositories") {
+        const repositories = [repository("renamed-owner", "project")];
+        return Promise.resolve(jsonResponse({ total_count: repositories.length, repositories }));
+      }
+
+      throw new Error(`Unexpected GitHub request: ${request.method} ${request.url}`);
+    });
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      // SAFETY: cloudflare:test provides every runtime binding used by syncInventory; its generated Env omits only the typed OAuth helper.
+      const appEnv = env as AppEnv;
+      const synced = await syncInventory(appEnv);
+
+      expect(synced.map((repo) => repo.fullName)).toEqual(["renamed-owner/project"]);
+      expect(requestedPaths.some((path) => path.startsWith("/app/installations/4/"))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("refuses a login allowlist before touching the stored inventory", async () => {
+    await upsertRepositories(
+      env.DB,
+      [
+        {
+          fullName: "aranlucas/kept",
+          owner: "aranlucas",
+          name: "kept",
+          installationId: 1,
+          private: false,
+          archived: false,
+          fork: false,
+          language: null,
+          defaultBranch: "main",
+          pushedAt: null,
+          url: "https://github.com/aranlucas/kept",
+        },
+      ],
+      new Date().toISOString(),
+    );
+    const fetchMock = vi.fn(() => Promise.reject(new Error("GitHub must not be called")));
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      // SAFETY: cloudflare:test provides every runtime binding used by syncInventory; its generated Env omits only the typed OAuth helper.
+      const appEnv = { ...(env as AppEnv), ALLOWED_INSTALLATION_ACCOUNTS: "aranlucas" };
+
+      await expect(syncInventory(appEnv)).rejects.toThrow("numeric GitHub account IDs");
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect((await listRepositories(env.DB)).map((repo) => repo.fullName)).toEqual([
+        "aranlucas/kept",
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

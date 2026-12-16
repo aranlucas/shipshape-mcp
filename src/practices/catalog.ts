@@ -1,6 +1,6 @@
 import type { AppEnv } from "../env";
 import { installationClient } from "../github/app";
-import { octokitGet } from "../github/client";
+import { octokitGet, type GitHubClientOptions } from "../github/client";
 import { z } from "zod";
 import { bundledBuiltIns, type BuiltInSet } from "./built-in";
 import { parsePractice } from "./schema";
@@ -111,7 +111,11 @@ function decodeBlob(content: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export async function loadCatalog(env: AppEnv): Promise<EffectiveCatalog> {
+/** Callers serving a request pass a client mode that never sleeps on rate limits. */
+export async function loadCatalog(
+  env: AppEnv,
+  clientOptions: GitHubClientOptions = {},
+): Promise<EffectiveCatalog> {
   const repoName = env.CATALOG_REPO;
   const repository = await getRepository(env.DB, repoName);
 
@@ -119,7 +123,7 @@ export async function loadCatalog(env: AppEnv): Promise<EffectiveCatalog> {
     throw new CatalogUnavailableError(repoName);
   }
 
-  const client = await installationClient(env, repository.installationId);
+  const client = await installationClient(env, repository.installationId, clientOptions);
   const coordinates = { owner: repository.owner, repo: repository.name };
 
   const details = await octokitGet(
