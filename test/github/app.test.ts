@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { createAppJwt, InstallationUnavailableError, installationToken } from "@/github/app";
 import { TEST_PRIVATE_KEY_PEM, TEST_PUBLIC_KEY_PEM } from "@test/helpers/app-key";
 
@@ -37,6 +38,15 @@ function pemBytes(pem: string): ArrayBuffer {
   new Uint8Array(result).set(bytes);
 
   return result;
+}
+
+const TokenRequestBodySchema = z.strictObject({
+  repositories: z.array(z.string()).optional(),
+  permissions: z.record(z.string(), z.enum(["read", "write"])),
+});
+
+function tokenRequestBody(init?: RequestInit): z.infer<typeof TokenRequestBodySchema> {
+  return TokenRequestBodySchema.parse(JSON.parse(z.string().parse(init?.body)));
 }
 
 afterEach(() => {
@@ -127,10 +137,73 @@ describe("installationToken", () => {
     expect(authorization).toMatch(/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u);
     expect(headers.get("User-Agent")).toBe("shipshape-mcp");
     expect(headers.get("X-GitHub-Api-Version")).toBe("2025-01-01");
-    expect(values.get("app:installation-token:42")).toBe("installation-token");
-    expect(put).toHaveBeenCalledWith("app:installation-token:42", "installation-token", {
+    // Without explicit permissions GitHub grants every App permission, contents:write included.
+    expect(tokenRequestBody(init)).toEqual({
+      permissions: { administration: "read", contents: "read", metadata: "read" },
+    });
+    expect(values.get("app:installation-token:42:read")).toBe("installation-token");
+    expect(put).toHaveBeenCalledWith("app:installation-token:42:read", "installation-token", {
       expirationTtl: 3_300,
     });
+  });
+
+  it("ignores a token cached under the old all-permission key", async () => {
+    const values = new Map([["app:installation-token:42", "all-permission-token"]]);
+
+    const kv: TestKv = {
+      get: (key) => Promise.resolve(values.get(key) ?? null),
+      put: (key, value) => {
+        values.set(key, value);
+
+        return Promise.resolve();
+      },
+      delete: () => Promise.resolve(),
+    };
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ token: "read-token", expires_at: "2030-01-01T00:00:00Z" }), {
+        status: 201,
+      }),
+    );
+
+    await expect(installationToken(createTestEnv(kv), 42)).resolves.toBe("read-token");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("mints catalog write tokens for one repository on every write and never stores them", async () => {
+    const put = vi.fn((_key: string, _value: string, _options?: PutOptions) => Promise.resolve());
+
+    const kv: TestKv = {
+      // A cached read token must not stand in for a write token.
+      get: (key) =>
+        Promise.resolve(key === "app:installation-token:1:read" ? "read-only-token" : null),
+      put,
+      delete: () => Promise.resolve(),
+    };
+
+    let minted = 0;
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => {
+      minted += 1;
+
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ token: `write-token-${minted}`, expires_at: "2030-01-01T00:00:00Z" }),
+          { status: 201 },
+        ),
+      );
+    });
+
+    const access = { kind: "catalog-write", repository: "practices" } as const;
+    const env = createTestEnv(kv);
+
+    await expect(installationToken(env, 1, access)).resolves.toBe("write-token-1");
+    await expect(installationToken(env, 1, access)).resolves.toBe("write-token-2");
+    expect(put).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.map(([, init]) => tokenRequestBody(init))).toEqual([
+      { repositories: ["practices"], permissions: { contents: "write", metadata: "read" } },
+      { repositories: ["practices"], permissions: { contents: "write", metadata: "read" } },
+    ]);
   });
 
   it("throws InstallationUnavailableError with the installation ID on a 404", async () => {

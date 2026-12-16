@@ -73,9 +73,10 @@ export default defineConfig(({ mode }) => {
         OWNER_GITHUB_ID: bindings.text(process.env.OWNER_GITHUB_ID ?? "6351530"),
         CATALOG_REPO: bindings.text(process.env.CATALOG_REPO ?? "aranlucas/practices"),
         // The App is public so it can be installed on an organization; only these
-        // accounts' installations are read.
+        // accounts' installations are read. Numeric account IDs (aranlucas,
+        // sidequest-labs): a login can be renamed and then registered by someone else.
         ALLOWED_INSTALLATION_ACCOUNTS: bindings.text(
-          process.env.ALLOWED_INSTALLATION_ACCOUNTS ?? "aranlucas,sidequest-labs",
+          process.env.ALLOWED_INSTALLATION_ACCOUNTS ?? "6351530,343125132",
         ),
         GITHUB_APP_PRIVATE_KEY: bindings.secret(),
         GITHUB_WEBHOOK_SECRET: bindings.secret(),

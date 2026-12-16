@@ -25,7 +25,7 @@ export interface AppEnv {
   GITHUB_WEBHOOK_SECRET: string;
   OWNER_GITHUB_ID: string;
   CATALOG_REPO: string;
-  /** Comma-separated GitHub accounts whose App installations Shipshape reads. */
+  /** Comma-separated numeric GitHub account IDs whose App installations Shipshape reads. */
   ALLOWED_INSTALLATION_ACCOUNTS: string;
   GITHUB_API_VERSION?: string;
   PUBLIC_ORIGIN?: string;

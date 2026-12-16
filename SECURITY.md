@@ -19,10 +19,12 @@ repository's default-branch commit; it does not clone repositories or execute
 repository code. Results are stored in D1 and evaluation work is delivered by a
 Cloudflare Queue.
 
-The dashboard can write practice definitions, but the GitHub App's Contents
-write capability is restricted in application code to the configured private
-catalog repository (`CATALOG_REPO`, normally `aranlucas/practices`). The Worker
-does not write to evaluated repositories.
+The dashboard can write practice definitions. Each write uses its own
+installation token, which GitHub limits to Contents write on the configured
+private catalog repository (`CATALOG_REPO`, normally `aranlucas/practices`).
+Evaluation and inventory use read-only tokens. The Worker does not write to
+evaluated repositories. Installations are accepted only for allowlisted numeric
+account IDs, never by login.
 
 Please report vulnerabilities through GitHub's private vulnerability reporting
 flow for this repository. Do not include active credentials in a public issue.

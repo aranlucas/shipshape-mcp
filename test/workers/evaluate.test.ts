@@ -275,7 +275,7 @@ function mockGitHub(options: GitHubMockOptions = {}): FetchCall[] {
 }
 
 beforeEach(async () => {
-  await env.OAUTH_KV.delete("app:installation-token:42");
+  await env.OAUTH_KV.delete("app:installation-token:42:read");
   await appEnv.DB.batch([
     appEnv.DB.prepare("DELETE FROM github_snapshot_cache"),
     appEnv.DB.prepare("DELETE FROM results"),

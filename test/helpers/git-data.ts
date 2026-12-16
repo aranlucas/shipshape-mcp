@@ -17,6 +17,9 @@ export const GitDataRequestBodySchema = z.object({
   content: z.string().optional(),
   encoding: z.string().optional(),
   parents: z.array(z.string()).optional(),
+  // Installation token requests.
+  repositories: z.array(z.string()).optional(),
+  permissions: z.record(z.string(), z.string()).optional(),
 });
 
 export interface RecordedGitRequest {

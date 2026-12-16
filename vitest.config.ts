@@ -33,7 +33,7 @@ export default defineConfig({
                 GITHUB_WEBHOOK_SECRET: "synthetic-webhook-secret",
                 OWNER_GITHUB_ID: "1001",
                 CATALOG_REPO: "aranlucas/practices",
-                ALLOWED_INSTALLATION_ACCOUNTS: "aranlucas,sidequest-labs",
+                ALLOWED_INSTALLATION_ACCOUNTS: "6351530,343125132",
                 TEST_MIGRATIONS: JSON.stringify(testMigrations),
               },
             },

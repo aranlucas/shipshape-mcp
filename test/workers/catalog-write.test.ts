@@ -54,7 +54,7 @@ function testEnv(): AppEnv {
 
 beforeEach(async () => {
   await upsertRepositories(env.DB, [repository()], new Date().toISOString());
-  await env.OAUTH_KV.delete("app:installation-token:1");
+  await env.OAUTH_KV.delete("app:installation-token:1:read");
 });
 
 interface GitDataOptions {
@@ -207,6 +207,20 @@ describe("catalog write allowlist and Git Data commits", () => {
     );
   });
 
+  it("refuses a write before minting a token when the stored repository is not the catalog", async () => {
+    // getRepository matches case-insensitively; a stored name that differs is refused outright.
+    await env.DB.prepare("UPDATE repositories SET name = ? WHERE full_name = ?")
+      .bind("other", catalogRepo)
+      .run();
+    const { fetchMock, requests } = gitDataFetch();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      commitCatalogChange(testEnv(), { practiceId: "husky", yaml: "id: husky\n" }),
+    ).rejects.toBeInstanceOf(CatalogWriteRefusedError);
+    expect(requests).toEqual([]);
+  });
+
   it("creates a practice without deleting an absent instructions file", async () => {
     const { fetchMock, requests } = gitDataFetch();
     vi.stubGlobal("fetch", fetchMock);
@@ -251,6 +265,11 @@ describe("catalog write allowlist and Git Data commits", () => {
       parents: [baseSha],
     });
 
+    // The write token is scoped by GitHub to the catalog repository and contents:write.
+    expect(requests[0]?.body).toEqual({
+      repositories: ["practices"],
+      permissions: { contents: "write", metadata: "read" },
+    });
     expect(requests.map(({ method, path }) => `${method} ${path}`)).toEqual([
       "POST /app/installations/1/access_tokens",
       "GET /repos/aranlucas/practices",

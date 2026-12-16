@@ -219,7 +219,7 @@ function gitDataFetch() {
     requests.push({ method: outboundRequest.method, path, body });
 
     if (outboundRequest.method === "GET" && path === "/app/installations") {
-      return Response.json([{ id: 1, account: { login: "aranlucas", type: "User" } }]);
+      return Response.json([{ id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } }]);
     }
 
     if (outboundRequest.method === "GET" && path === "/installation/repositories") {
@@ -367,7 +367,7 @@ describe("dashboard API", () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await seed();
-    await appEnv.OAUTH_KV.delete("app:installation-token:1");
+    await appEnv.OAUTH_KV.delete("app:installation-token:1:read");
   });
 
   it("returns a strict overview contract with sorted practices/repos and retained validation errors", async () => {
@@ -584,11 +584,21 @@ describe("dashboard API", () => {
       .filter(({ method }) => ["POST", "PATCH"].includes(method))
       .map(({ method, path }) => `${method} ${path}`);
 
+    // The commit uses a token limited to the catalog repository; the reload mints a read-only one.
     expect(writeMethods).toEqual([
       "POST /app/installations/1/access_tokens",
       "POST /repos/aranlucas/practices/git/trees",
       "POST /repos/aranlucas/practices/git/commits",
       "PATCH /repos/aranlucas/practices/git/refs/heads/main",
+      "POST /app/installations/1/access_tokens",
+    ]);
+    expect(
+      requests
+        .filter(({ path }) => path === "/app/installations/1/access_tokens")
+        .map((r) => r.body),
+    ).toEqual([
+      { repositories: ["practices"], permissions: { contents: "write", metadata: "read" } },
+      { permissions: { administration: "read", contents: "read", metadata: "read" } },
     ]);
     expect(
       requests.find(
@@ -829,6 +839,40 @@ describe("dashboard API", () => {
     ]);
   });
 
+  it("fails a first refresh at once when GitHub is rate limited instead of sleeping", async () => {
+    await appEnv.DB.batch([
+      appEnv.DB.prepare("DELETE FROM results"),
+      appEnv.DB.prepare("DELETE FROM repositories"),
+    ]);
+
+    // Octokit's default throttling would wait for this reset, an hour away, then retry.
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        Response.json(
+          { message: "API rate limit exceeded" },
+          {
+            status: 403,
+            headers: {
+              "x-ratelimit-remaining": "0",
+              "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600),
+            },
+          },
+        ),
+      ),
+    );
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(fetchMock);
+
+    const response = await request("/app/api/refresh", {
+      method: "POST",
+      headers: { origin: ORIGIN },
+      body: "{}",
+    });
+
+    expect(response.status).toBe(500);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("returns 404 when refreshing an unknown repository", async () => {
     const sendBatch = vi
       .spyOn(appEnv.EVALUATIONS, "sendBatch")
@@ -977,7 +1021,7 @@ describe("built-in practices", () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await seed();
-    await appEnv.OAUTH_KV.delete("app:installation-token:1");
+    await appEnv.OAUTH_KV.delete("app:installation-token:1:read");
     // husky matches the catalog's copy exactly; lint exists only as a built-in.
     Object.assign(BUILT_IN_SOURCES, {
       "practices/husky/practice.yml": validYaml,

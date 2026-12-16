@@ -8,6 +8,31 @@ import { createGitHubOctokit, octokitGet, octokitPaginate } from "@/github/clien
 import { GitHubPayloadError } from "@/github/payload-error";
 import { GitHubRefInputSchema, RepositoryCoordinatesSchema } from "@/github/schemas";
 
+const AbortReasonSchema = z.object({ name: z.string(), message: z.string() });
+
+/** A stalled connection: no response ever arrives, but the request can still be aborted. */
+function stalledFetch(_input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    const signal = init?.signal;
+
+    // Like fetch, reject with the abort reason; copied so it is an Error in this test realm.
+    const abort = () => {
+      const reason = AbortReasonSchema.safeParse(signal?.reason).data;
+      const error = new Error(reason?.message ?? "This operation was aborted");
+      error.name = reason?.name ?? "AbortError";
+      reject(error);
+    };
+
+    if (signal?.aborted) {
+      abort();
+
+      return;
+    }
+
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
 describe("GitHub API boundaries", () => {
   it("recovers a transient 500 with bounded retries", async () => {
     advanceRetryTimers();
@@ -59,6 +84,43 @@ describe("GitHub API boundaries", () => {
       }),
     ).rejects.toMatchObject({ status: 500 });
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up on a GitHub request that never responds", async () => {
+    const fetcher = vi.fn(stalledFetch);
+    const client = createGitHubOctokit("token", fetcher, { retry: false, timeoutMs: 20 });
+
+    const failure = client.request("GET /items");
+
+    await expect(failure).rejects.toMatchObject({ status: 500 });
+    await expect(failure).rejects.toHaveProperty("cause.name", "TimeoutError");
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("gives every retry attempt its own deadline", async () => {
+    advanceRetryTimers();
+
+    const fetcher = vi
+      .fn(stalledFetch)
+      .mockImplementationOnce(stalledFetch)
+      .mockResolvedValueOnce(Response.json({ id: 42 }));
+
+    const client = createGitHubOctokit("token", fetcher, { retry: "bounded", timeoutMs: 20 });
+
+    await expect(
+      octokitGet(client, "GET /items", {}, z.object({ id: z.number() })),
+    ).resolves.toMatchObject({ data: { id: 42 } });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("still honors a caller's abort signal", async () => {
+    const controller = new AbortController();
+    const client = createGitHubOctokit("token", stalledFetch, { retry: false });
+
+    const pending = client.request("GET /items", { request: { signal: controller.signal } });
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("uses shared Zod schemas for repository coordinates and refs", () => {

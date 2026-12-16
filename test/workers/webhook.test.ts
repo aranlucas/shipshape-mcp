@@ -175,7 +175,7 @@ describe("GitHub webhook Worker seam", () => {
 
     const payload = {
       ref: "refs/heads/main",
-      repository: { full_name: "aranlucas/demo", default_branch: "main" },
+      repository: { full_name: "aranlucas/demo", default_branch: "main", owner: { id: 6351530 } },
       installation: { id: 1 },
     };
 
@@ -189,7 +189,7 @@ describe("GitHub webhook Worker seam", () => {
 
     const payload = {
       ref: "refs/heads/feature",
-      repository: { full_name: "aranlucas/demo", default_branch: "main" },
+      repository: { full_name: "aranlucas/demo", default_branch: "main", owner: { id: 6351530 } },
       installation: { id: 1 },
     };
 
@@ -203,7 +203,7 @@ describe("GitHub webhook Worker seam", () => {
 
     const payload = {
       ref: "refs/heads/main",
-      repository: { full_name: "aranlucas/demo", default_branch: "main" },
+      repository: { full_name: "aranlucas/demo", default_branch: "main", owner: { id: 6351530 } },
       installation: { id: 42 },
     };
 
@@ -219,8 +219,22 @@ describe("GitHub webhook Worker seam", () => {
 
     const payload = {
       ref: "refs/heads/main",
-      repository: { full_name: "stranger/demo", default_branch: "main" },
+      repository: { full_name: "stranger/demo", default_branch: "main", owner: { id: 3003 } },
       installation: { id: 99 },
+    };
+
+    const result = await dispatch("push", payload);
+    expect(result.status).toBe(202);
+    expect(spies.messages()).toEqual([]);
+  });
+
+  it("ignores a push from another account that registered an allowlisted login", async () => {
+    const spies = queueSpies();
+
+    const payload = {
+      ref: "refs/heads/main",
+      repository: { full_name: "aranlucas/demo", default_branch: "main", owner: { id: 4004 } },
+      installation: { id: 77 },
     };
 
     const result = await dispatch("push", payload);
@@ -241,7 +255,11 @@ describe("GitHub webhook Worker seam", () => {
 
     const result = await dispatch("push", {
       ref: "refs/heads/main",
-      repository: { full_name: "ARANLUCAS/PRACTICES", default_branch: "main" },
+      repository: {
+        full_name: "ARANLUCAS/PRACTICES",
+        default_branch: "main",
+        owner: { id: 6351530 },
+      },
       installation: { id: 1 },
     });
 
@@ -274,7 +292,11 @@ describe("GitHub webhook Worker seam", () => {
 
     const result = await dispatch("push", {
       ref: "refs/heads/main",
-      repository: { full_name: "aranlucas/practices", default_branch: "main" },
+      repository: {
+        full_name: "aranlucas/practices",
+        default_branch: "main",
+        owner: { id: 6351530 },
+      },
       installation: { id: 1 },
     });
 
@@ -289,7 +311,7 @@ describe("GitHub webhook Worker seam", () => {
 
     const payload = {
       ref: "refs/heads/main",
-      repository: { full_name: "aranlucas/demo", default_branch: "main" },
+      repository: { full_name: "aranlucas/demo", default_branch: "main", owner: { id: 6351530 } },
       installation: { id: 42 },
       commits: ["x".repeat(200_000)],
     };
@@ -314,7 +336,7 @@ describe("GitHub webhook Worker seam", () => {
       "push",
       {
         ref: "refs/heads/main",
-        repository: { full_name: "aranlucas/demo", default_branch: "main" },
+        repository: { full_name: "aranlucas/demo", default_branch: "main", owner: { id: 6351530 } },
         installation: { id: 1 },
       },
       true,
@@ -329,7 +351,7 @@ describe("GitHub webhook Worker seam", () => {
 
     const payload = {
       ref: "refs/heads/main",
-      repository: { full_name: "aranlucas/demo", default_branch: "main" },
+      repository: { full_name: "aranlucas/demo", default_branch: "main", owner: { id: 6351530 } },
       installation: { id: 1 },
     };
 
@@ -355,7 +377,7 @@ describe("GitHub webhook Worker seam", () => {
     "ignores %s events from unrelated public installations",
     async (event) => {
       const result = await dispatch(event, {
-        installation: { id: 99, account: { login: "stranger" } },
+        installation: { id: 99, account: { id: 3003, login: "stranger" } },
       });
 
       expect(result.status).toBe(202);
@@ -398,7 +420,9 @@ describe("GitHub webhook Worker seam", () => {
 
       if (url.pathname === "/app/installations") {
         return Promise.resolve(
-          jsonResponse(url, [{ id: 1, account: { login: "aranlucas", type: "User" } }]),
+          jsonResponse(url, [
+            { id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } },
+          ]),
         );
       }
 
@@ -431,7 +455,7 @@ describe("GitHub webhook Worker seam", () => {
     const spies = queueSpies();
 
     const result = await dispatch("repository", {
-      repository: { full_name: "aranlucas/demo" },
+      repository: { full_name: "aranlucas/demo", owner: { id: 6351530 } },
       installation: { id: 1 },
     });
 
@@ -460,7 +484,9 @@ describe("GitHub webhook Worker seam", () => {
 
       if (url.pathname === "/app/installations") {
         return Promise.resolve(
-          jsonResponse(url, [{ id: 1, account: { login: "aranlucas", type: "User" } }]),
+          jsonResponse(url, [
+            { id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } },
+          ]),
         );
       }
 
@@ -475,7 +501,7 @@ describe("GitHub webhook Worker seam", () => {
     const spies = queueSpies();
 
     const result = await dispatch("repository", {
-      repository: { full_name: "aranlucas/demo" },
+      repository: { full_name: "aranlucas/demo", owner: { id: 6351530 } },
       installation: { id: 1 },
     });
 
