@@ -1,6 +1,6 @@
 import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 
-export const AUTH_ISSUER = "https://auth.aranlucas.workers.dev";
+export const AUTH_ISSUER = "https://auth.aranlucas.workers.dev/api/auth";
 
 export const AUTH_RESOURCE = "https://shipshape.example/mcp";
 
@@ -15,7 +15,7 @@ export async function authTokenFixture(algorithm = "RS256") {
   const { privateKey, publicKey } = await generateKeyPair(algorithm, { extractable: true });
   const kid = crypto.randomUUID();
   const jwks = { keys: [{ ...(await exportJWK(publicKey)), kid, alg: algorithm, use: "sig" }] };
-  const jwksUrl = `${AUTH_ISSUER}/test-jwks/${kid}`;
+  const jwksUrl = `https://auth.example/test-jwks/${kid}`;
 
   return {
     issuer: AUTH_ISSUER,

@@ -63,14 +63,10 @@ export default defineConfig(({ mode }) => {
                 "https://shipshape-mcp.aranlucas.workers.dev"),
         ),
         GITHUB_APP_ID: bindings.text(process.env.GITHUB_APP_ID ?? "5337206"),
-        BETTER_AUTH_ISSUER: bindings.text(
-          process.env.BETTER_AUTH_ISSUER ?? "https://auth.aranlucas.workers.dev/api/auth",
-        ),
-        BETTER_AUTH_JWKS_URL: bindings.text(
-          process.env.BETTER_AUTH_JWKS_URL ?? "https://auth.aranlucas.workers.dev/api/auth/jwks",
-        ),
+        BETTER_AUTH_ISSUER: bindings.text("https://auth.aranlucas.workers.dev/api/auth"),
+        BETTER_AUTH_JWKS_URL: bindings.text("https://auth.aranlucas.workers.dev/api/auth/jwks"),
         MCP_ALLOWED_ORIGINS: bindings.text(process.env.MCP_ALLOWED_ORIGINS ?? "[]"),
-        OWNER_GITHUB_ID: bindings.text(process.env.OWNER_GITHUB_ID ?? "6351530"),
+        OWNER_SUB: bindings.secret(),
         CATALOG_REPO: bindings.text(process.env.CATALOG_REPO ?? "aranlucas/practices"),
         // The App is public so it can be installed on an organization; only these
         // accounts' installations are read. Numeric account IDs (aranlucas,

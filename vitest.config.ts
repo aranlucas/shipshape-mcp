@@ -27,11 +27,11 @@ export default defineConfig({
             miniflare: {
               bindings: {
                 GITHUB_APP_ID: "12345",
-                BETTER_AUTH_ISSUER: "https://auth.example/api/auth",
+                BETTER_AUTH_ISSUER: "https://auth.aranlucas.workers.dev/api/auth",
                 BETTER_AUTH_JWKS_URL: "https://auth.example/api/auth/jwks",
                 GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY_PEM,
                 GITHUB_WEBHOOK_SECRET: "synthetic-webhook-secret",
-                OWNER_GITHUB_ID: "1001",
+                OWNER_SUB: "auth-user-1",
                 CATALOG_REPO: "aranlucas/practices",
                 ALLOWED_INSTALLATION_ACCOUNTS: "6351530,343125132",
                 TEST_MIGRATIONS: JSON.stringify(testMigrations),

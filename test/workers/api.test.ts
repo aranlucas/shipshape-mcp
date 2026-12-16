@@ -177,7 +177,12 @@ async function request(
   }
 
   if (authenticated) {
-    const secret = await createSession(appEnv.OAUTH_KV, { login: "aranlucas", userId: 1001 });
+    const secret = await createSession(appEnv.OAUTH_KV, {
+      login: "aranlucas",
+      userId: 1001,
+      subject: "auth-user-1",
+    });
+
     headers.set("cookie", `${SESSION_COOKIE_NAME}=${secret}`);
   }
 

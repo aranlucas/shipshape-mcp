@@ -43,7 +43,7 @@ function mockJwks(fixture = auth) {
 }
 
 describe("central Auth access tokens", () => {
-  it.each(["RS256", "ES256", "EdDSA"])(
+  it.each(["RS256"])(
     "verifies a signed %s access token and maps linked GitHub identity",
     async (algorithm) => {
       const fixture = await authTokenFixture(algorithm);
@@ -66,13 +66,24 @@ describe("central Auth access tokens", () => {
     },
   );
 
+  it.each(["ES256", "RS384", "EdDSA"])(
+    "rejects %s even with its matching public key",
+    async (algorithm) => {
+      const fixture = await authTokenFixture(algorithm);
+      mockJwks(fixture);
+      await expect(
+        validateAccessToken(environment(fixture), AUTH_RESOURCE, await fixture.sign()),
+      ).rejects.toThrow(/alg|token/iu);
+    },
+  );
+
   it("pins the issuer, exact resource, access token type, algorithms and scope", () => {
     expect(accessTokenOptions(environment(), AUTH_RESOURCE)).toMatchObject({
       jwksUrl: auth.jwksUrl,
       verifyOptions: {
         issuer: auth.issuer,
         audience: AUTH_RESOURCE,
-        algorithms: ["RS256", "ES256", "EdDSA"],
+        algorithms: ["RS256"],
         typ: "at+jwt",
         requiredClaims: ["sub", "client_id", "scope", "iat", "exp"],
       },

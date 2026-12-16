@@ -5,7 +5,7 @@ export const CALLBACK_PATH = "/callback/web";
 
 export type OAuthEnv = Pick<
   AppEnv,
-  "BETTER_AUTH_ISSUER" | "BETTER_AUTH_JWKS_URL" | "OWNER_GITHUB_ID" | "ASSETS" | "PUBLIC_ORIGIN"
+  "BETTER_AUTH_ISSUER" | "BETTER_AUTH_JWKS_URL" | "OWNER_SUB" | "ASSETS" | "PUBLIC_ORIGIN"
 > & { OAUTH_KV: OAuthStateStore };
 
 export function callbackUrl(request: Request, env: OAuthEnv, path: string = CALLBACK_PATH): URL {

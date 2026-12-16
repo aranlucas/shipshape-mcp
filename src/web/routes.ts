@@ -133,9 +133,9 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
     return response;
   }
 
-  if (!isOwner(env, login.identity)) {
+  if (!isOwner(env, login.subject)) {
     const response = html(
-      renderSignInPage("This Shipshape instance belongs to another GitHub account."),
+      renderSignInPage("This Shipshape instance belongs to another Auth account."),
       403,
     );
 
@@ -144,7 +144,12 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
     return response;
   }
 
-  const secret = await createSession(env.OAUTH_KV, login.identity, login.expiresAt);
+  const secret = await createSession(
+    env.OAUTH_KV,
+    { ...login.identity, subject: login.subject },
+    login.expiresAt,
+  );
+
   const response = redirect(APP_PATH);
   appendSetCookie(response.headers, clearCookie(LOGIN_COOKIE_NAME));
   appendSetCookie(
@@ -173,7 +178,9 @@ export async function webHandler(
   }
 
   const storedSession = await readSession(env.OAUTH_KV, request);
-  const session = storedSession !== null && isOwner(env, storedSession) ? storedSession : null;
+
+  const session =
+    storedSession !== null && isOwner(env, storedSession.subject) ? storedSession : null;
 
   if (pathname.startsWith(`${APP_PATH}/api/`)) {
     if (!isDashboardApiPath(pathname)) {

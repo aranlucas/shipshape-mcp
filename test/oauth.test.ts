@@ -7,9 +7,9 @@ import { AUTH_ISSUER } from "@test/helpers/auth-token";
 function environment(publicOrigin?: string): OAuthEnv {
   return {
     OAUTH_KV: memoryKv(),
-    OWNER_GITHUB_ID: "1001",
+    OWNER_SUB: "auth-user-1",
     BETTER_AUTH_ISSUER: AUTH_ISSUER,
-    BETTER_AUTH_JWKS_URL: `${AUTH_ISSUER}/api/auth/jwks`,
+    BETTER_AUTH_JWKS_URL: `https://auth.example/jwks`,
     PUBLIC_ORIGIN: publicOrigin,
   };
 }

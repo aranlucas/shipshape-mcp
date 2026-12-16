@@ -11,7 +11,7 @@ import {
 } from "@/web/session";
 import { memoryKv } from "@test/helpers/oauth-state";
 
-const identity = { login: "aranlucas", userId: 1001 };
+const identity = { login: "aranlucas", userId: 1001, subject: "auth-user-1" };
 
 const login = {
   codeVerifier: "synthetic-pkce-verifier-with-at-least-forty-three-characters",
@@ -58,6 +58,21 @@ describe("owner web sessions", () => {
 
     expect(JSON.parse(serialized)).toMatchObject({ expiresAt: now + SESSION_TTL_SECONDS });
     vi.advanceTimersByTime(SESSION_TTL_SECONDS * 1_000);
+    expect(await readSession(kv, sessionRequest(secret))).toBeNull();
+  });
+
+  it("rejects unexpired GitHub-only sessions from before subject binding", async () => {
+    const kv = memoryKv();
+    const secret = await createSession(kv, identity);
+    vi.spyOn(kv, "get").mockResolvedValue(
+      JSON.stringify({
+        login: identity.login,
+        userId: identity.userId,
+        createdAt: Date.now(),
+        expiresAt: Math.floor(Date.now() / 1000) + 300,
+      }),
+    );
+
     expect(await readSession(kv, sessionRequest(secret))).toBeNull();
   });
 

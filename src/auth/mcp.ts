@@ -101,7 +101,7 @@ export async function protectedMcp(request: Request, env: AppEnv, ctx: Execution
 
       const identity = accessIdentity(claims);
 
-      if (!identity || !isOwner(env, identity.identity)) {
+      if (!identity || !isOwner(env, identity.subject)) {
         return new Response("Forbidden", { status: 403 });
       }
 

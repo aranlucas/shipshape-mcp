@@ -15,7 +15,7 @@ const HttpsUrlSchema = z.url().refine((value) => {
 });
 
 const AuthSettingsSchema = z.object({
-  BETTER_AUTH_ISSUER: HttpsUrlSchema,
+  BETTER_AUTH_ISSUER: z.literal("https://auth.aranlucas.workers.dev/api/auth"),
   BETTER_AUTH_JWKS_URL: HttpsUrlSchema,
 });
 
@@ -33,7 +33,7 @@ export function accessTokenOptions(env: AuthBindings, resource: string) {
     verifyOptions: {
       issuer: settings.issuer,
       audience: resource,
-      algorithms: ["RS256", "ES256", "EdDSA"],
+      algorithms: ["RS256"],
       typ: "at+jwt",
       requiredClaims: ["sub", "client_id", "scope", "iat", "exp"],
     },
