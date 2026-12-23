@@ -1,7 +1,7 @@
 import type { StoredRepository } from "./store";
 
 // Bump when evaluator semantics change so persisted results are recomputed on refresh.
-const EVALUATOR_VERSION = 2;
+const EVALUATOR_VERSION = 3;
 
 export function evaluationKey(repo: StoredRepository): string {
   return JSON.stringify([

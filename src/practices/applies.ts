@@ -58,7 +58,12 @@ export function applies(
     return false;
   }
 
-  if (selection.languages && (!repo.language || !selection.languages.includes(repo.language))) {
+  const language = repo.language?.toLowerCase();
+
+  if (
+    selection.languages &&
+    (!language || !selection.languages.some((name) => name.toLowerCase() === language))
+  ) {
     return false;
   }
 

@@ -21,7 +21,6 @@
 - Catalog load errors still cancel the daily sweep unless `CatalogUnavailableError` has a matching stored catalog to fall back to (`src/scheduled.ts`).
 - Every overview poll and MCP request re-runs the built-in requeue batch against D1 (`requeueIfBuiltInsChanged`).
 - Never-evaluated cells are `unknown` in MCP and `practice_detail` counts, but `pending` in the dashboard.
-- `appliesTo.languages` matches case-sensitively, unlike `owners`.
 - `evaluation_runs` and `evaluation_jobs` are never pruned.
 - Each unauthenticated `GET /app/login` writes KV state and may register an Auth client.
 - Evaluator changes leave stale results unless `EVALUATOR_VERSION` is bumped by hand.

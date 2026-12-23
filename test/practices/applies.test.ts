@@ -81,6 +81,16 @@ describe("practice applicability", () => {
     ).toBe(true);
   });
 
+  it("matches GitHub language names regardless of case", () => {
+    expect(
+      applies(
+        practice({ appliesTo: { languages: ["tYpEsCrIpT"] } }),
+        snapshotRepository,
+        makeSnapshot({}),
+      ),
+    ).toBe(true);
+  });
+
   it("requires an exact GitHub language name", () => {
     expect(
       applies(
