@@ -12,6 +12,25 @@ const guard = "github.event.pull_request.draft != true";
 
 const events = ["opened", "synchronize", "reopened", "ready_for_review"];
 
+const cleanupPath = ".github/workflows/preview-cleanup.yml";
+
+const cleanup = `name: Clean up previews
+on:
+  pull_request:
+    types: [closed]
+  delete:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm run cleanup:preview
+`;
+
 function workflow() {
   return {
     name: "Checks",
@@ -26,12 +45,12 @@ function workflow() {
   };
 }
 
+function evaluateFiles(files: Record<string, string>, options: SnapshotOptions = {}) {
+  return runCheck(check, makeSnapshot({ paths: Object.keys(files), files, ...options }), {});
+}
+
 function evaluate(value: SnapshotValue = workflow(), options: SnapshotOptions = {}) {
-  return runCheck(
-    check,
-    makeSnapshot({ paths: [path], files: { [path]: stringify(value) }, ...options }),
-    {},
-  );
+  return evaluateFiles({ [path]: stringify(value) }, options);
 }
 
 describe("PR workflow efficiency", () => {
@@ -83,6 +102,64 @@ describe("PR workflow efficiency", () => {
         },
       }).state,
     ).toBe("pass");
+  });
+
+  it("recognizes closed-only PR activity alongside cleanup triggers regardless of filename", () => {
+    const result = evaluateFiles({ [path]: cleanup });
+
+    expect(result).toMatchObject({ state: "pass", path: null });
+    expect(result.detail).toContain("closed");
+    expect(result.detail).not.toContain("ready_for_review");
+  });
+
+  it("checks regular CI alongside cleanup and reports only the relevant workflow", () => {
+    const ci = ".github/workflows/verify.yaml";
+    const files = { [cleanupPath]: cleanup, [ci]: stringify(workflow()) };
+    const result = evaluateFiles(files);
+
+    expect(result).toMatchObject({ state: "pass", path: ci });
+    expect(result.detail).toContain("1 pull_request workflow");
+
+    const broken = {
+      ...workflow(),
+      jobs: { test: { "runs-on": "ubuntu-latest", steps: [{ run: "pnpm test" }] } },
+    };
+
+    const failure = evaluateFiles({ ...files, [ci]: stringify(broken) });
+
+    expect(failure).toMatchObject({ state: "fail", path: ci });
+    expect(failure.detail).toContain("jobs.test.if");
+  });
+
+  it.each(["synchronize", "labeled"])(
+    "still checks a cleanup-named workflow that also runs on %s",
+    (activity) => {
+      const result = evaluateFiles({
+        [cleanupPath]: cleanup.replace("[closed]", `[closed, ${activity}]`),
+      });
+
+      expect(result).toMatchObject({ state: "fail", path: cleanupPath });
+      expect(result.detail).toContain("ready_for_review");
+    },
+  );
+
+  it.each(["closed", "[]", "null", "[closed, null]", "[closed, {}]", "[closed, syncronize]"])(
+    "keeps ambiguous cleanup activity %s unknown",
+    (types) => {
+      const files = { [path]: cleanup.replace("[closed]", types) };
+
+      expect(evaluateFiles(files)).toMatchObject({ state: "unknown", path });
+    },
+  );
+
+  it("cannot prove cleanup is the only workflow with incomplete evidence", () => {
+    const files = { [cleanupPath]: cleanup };
+
+    expect(evaluateFiles(files, { truncated: true }).state).toBe("unknown");
+    expect(evaluateFiles(files, { paths: [cleanupPath, path] })).toMatchObject({
+      state: "unknown",
+      path,
+    });
   });
 
   it.each([
