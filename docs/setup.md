@@ -322,18 +322,18 @@ login and MCP discovery use the incoming Preview origin. Configure that exact
 `https://<preview-host>/mcp` resource and `/callback/web` redirect in a test Auth
 instance before testing sign-in.
 
-Preview secrets are separate from production secrets. The pinned `cf` CLI has
-no preview-secret upload command. For this operation, use Wrangler's Preview
-secret command with a protected JSON file containing `GITHUB_APP_PRIVATE_KEY`
-(PKCS#8), `OWNER_SUB` and `GITHUB_WEBHOOK_SECRET`:
+Preview secrets are separate from production secrets. To deploy the current
+checkout with [Preview secrets](https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/),
+put `GITHUB_APP_PRIVATE_KEY` (PKCS#8), `OWNER_SUB` and `GITHUB_WEBHOOK_SECRET`
+in a protected JSON file outside the repository. Run the following command
+from the branch you intend to deploy.
 
 ```sh
-pnpm dlx wrangler@4.152.0 preview secret bulk /secure/path/preview-secrets.json \
-  --worker-name shipshape-mcp --name '<branch-name>'
+pnpm run preview --preview-name '<branch-name>' --secrets-file /secure/path/preview-secrets.json
 ```
 
-This updates only the named Preview deployment. Do not use a production
-`workers secrets` command when the intended target is a Preview.
+This replaces the code and supplies secrets for the named Preview. Do not use
+a production `workers secrets` command when the intended target is a Preview.
 
 Previews require dedicated resources and do not fall back to production:
 
@@ -354,7 +354,9 @@ Apply migrations to the preview database explicitly with
 if neither project config nor the environment supplies the resource IDs, or if
 they point at production.
 
-`pnpm build:preview` validates the preview build without uploading it. CI and
+`cf previews deploy` selects isolated resources even when Vite uses its default
+production mode. `pnpm build:preview` selects the same resources with
+`--mode preview` and validates the build without uploading it. CI and
 `pnpm check` build both preview and production modes; the production build runs
 last so the final artifact remains ready for a production release.
 

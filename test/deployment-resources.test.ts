@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { deploymentResources } from "@/deployment-resources";
 import cloudflareConfig from "../cloudflare.config";
 import manifest from "../package.json" with { type: "json" };
@@ -25,6 +25,33 @@ it("gives each evaluation its own Worker invocation with bounded retries", () =>
 });
 
 describe("preview resource isolation", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    { mode: "production", isPreview: true },
+    { mode: "preview", isPreview: false },
+  ])(
+    "isolates preview bindings and triggers with mode=$mode and isPreview=$isPreview",
+    (context) => {
+      vi.stubEnv("PREVIEW_D1_DATABASE_ID", config.previewD1DatabaseId);
+      vi.stubEnv("PREVIEW_OAUTH_KV_ID", config.previewOAuthKvId);
+      vi.stubEnv("PUBLIC_ORIGIN", "https://production.example");
+
+      const { worker } = cloudflareConfig(context);
+      expect(worker.env).toMatchObject({
+        DB: { id: config.previewD1DatabaseId },
+        OAUTH_KV: { id: config.previewOAuthKvId },
+        EVALUATIONS: { name: "shipshape-preview-evaluations" },
+        WEBHOOKS: { name: "shipshape-preview-webhooks" },
+        PREVIEW_READ_ONLY: { value: "true" },
+        PUBLIC_ORIGIN: { value: "" },
+      });
+      expect(worker.triggers).toBeUndefined();
+    },
+  );
+
   it("configures real project defaults for Workers Builds", () => {
     const resources = deploymentResources("preview", manifest.config, {});
     expect(resources.databaseId).not.toBe(manifest.config.d1DatabaseId);
