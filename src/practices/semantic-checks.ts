@@ -3,9 +3,8 @@ import type { Check } from "./schema";
 import type { RepoSnapshot } from "./snapshot";
 import { configObject } from "./config-value";
 import { inspectLintConfig, joinPath, LINT_CONFIG_NAMES, parseConfig } from "./lint-config";
-import { parseWorkflow } from "./workflows";
 import { inspectFormatConfig } from "./format-config";
-import { readTextFile } from "./repository-files";
+import { readTextFile, readYamlObject } from "./repository-files";
 
 interface Inspection {
   state: "pass" | "fail" | "unknown";
@@ -219,18 +218,17 @@ export function inspectOxforge(check: OxforgeCheck, snapshot: RepoSnapshot): Ins
 }
 
 export function inspectDependabot(check: DependabotCheck, snapshot: RepoSnapshot): Inspection {
-  const missing = unavailable(snapshot, check.path);
+  const file = readYamlObject(snapshot, check.path, "Dependabot YAML could not be parsed.");
 
-  if (missing) {
-    return missing;
+  if (file.status === "missing") {
+    return { state: "fail", path: check.path, detail: "The required file is missing." };
   }
 
-  const text = snapshot.files.get(check.path);
-  const config = parseWorkflow(z.string().safeParse(text).data ?? "");
-
-  if (!config) {
-    return { state: "unknown", path: check.path, detail: "Dependabot YAML could not be parsed." };
+  if (file.status === "unavailable") {
+    return { state: "unknown", path: check.path, detail: file.detail };
   }
+
+  const config = file.value;
 
   const updates = z
     .array(

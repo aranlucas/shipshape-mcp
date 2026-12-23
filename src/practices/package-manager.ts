@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { invokesShellCommand } from "./shell-command";
-import { ConfigObjectSchema, type ConfigValue } from "./config-value";
+import { isConfigObject, type ConfigValue } from "./config-value";
 import type { CheckOutcome } from "./checks/result";
 import { readConfigFile } from "./repository-files";
 import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
+
+const Text = z.string();
 
 const Manifest = z.object({
   packageManager: z.string().optional(),
@@ -22,16 +24,14 @@ function namedStrings(value: ConfigValue, name: string): string[] {
     return value.flatMap((item) => namedStrings(item, name));
   }
 
-  const object = ConfigObjectSchema.safeParse(value);
-
-  if (!object.success) {
+  if (!isConfigObject(value)) {
     return [];
   }
 
-  return Object.entries(object.data).flatMap(([key, item]) => {
-    const text = z.string().safeParse(item);
+  return Object.entries(value).flatMap(([key, item]) => {
+    const text = key === name ? Text.safeParse(item).data : undefined;
 
-    return key === name && text.success ? [text.data] : namedStrings(item, name);
+    return text === undefined ? namedStrings(item, name) : [text];
   });
 }
 
@@ -74,17 +74,15 @@ function inspectFile(snapshot: RepoSnapshot, path: string, setupOnly: boolean): 
       : { state: "pass", path };
   }
 
-  const action = ConfigObjectSchema.safeParse(file.value);
-
-  if (!action.success) {
+  if (!isConfigObject(file.value)) {
     return { state: "unknown", path, detail: "Workflow or action must be a YAML object." };
   }
 
-  const legacy = namedStrings(action.data, "uses").find((use) =>
-    /^pnpm\/action-setup(?:\/[^@]+)?@/iu.test(use),
-  );
-
   if (setupOnly) {
+    const legacy = namedStrings(file.value, "uses").find((use) =>
+      /^pnpm\/action-setup(?:\/[^@]+)?@/iu.test(use),
+    );
+
     return legacy
       ? {
           state: "fail",
