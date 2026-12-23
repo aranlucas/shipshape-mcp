@@ -225,8 +225,8 @@ export async function recoverJobs(db: D1Database): Promise<void> {
         AND job.status IN ('pending', 'running')
     )`),
     // Also replace any counter left by deliveries published before migration 0006.
-    db.prepare(`UPDATE sweep SET pending = (
-      SELECT COUNT(*) FROM evaluation_jobs WHERE status IN ('pending', 'running')
-    ) WHERE id = 1`),
+    db.prepare(`UPDATE sweep SET pending = active.total FROM (
+      SELECT COUNT(*) AS total FROM evaluation_jobs WHERE status IN ('pending', 'running')
+    ) AS active WHERE sweep.id = 1 AND sweep.pending <> active.total`),
   ]);
 }

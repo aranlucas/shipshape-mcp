@@ -251,6 +251,13 @@ gh repo create aranlucas/practices --private --add-readme
 
 Install the GitHub App on it and include its owner's account ID in `ALLOWED_INSTALLATION_ACCOUNTS`.
 
+If the catalog disappears from inventory, the daily sweep logs
+`sweep_using_stored_catalog` with the snapshot's original `loadedAt` timestamp.
+The sweep uses the last commit loaded from that repository, including its
+overrides and disabled practices. Check `CATALOG_REPO` and restore the App's
+access so the next sweep can pick up changes. Without a matching stored
+catalog the sweep fails before queuing evaluations.
+
 The catalog layout is `practices/<id>/practice.yml`, with optional
 `instructions.md` and `files/` content. The effective catalog is the built-ins
 overlaid by this repository:

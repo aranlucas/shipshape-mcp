@@ -37,7 +37,8 @@ export default defineConfig(({ mode }) => {
           : [
               triggers.queue({
                 name: "shipshape-evaluations",
-                maxBatchSize: 5,
+                // CPU is metered per invocation, even when jobs run concurrently.
+                maxBatchSize: 1,
                 maxConcurrency: 1,
                 maxRetries: 3,
                 deadLetterQueue: "shipshape-evaluations-failed",
