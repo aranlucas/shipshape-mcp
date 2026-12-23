@@ -8,8 +8,11 @@ export default {
       name: "chromium",
       engine: web(),
       app: {
-        url: "http://127.0.0.1:5200",
-        command: { executable: "pnpm", args: ["ui:dev", "--host", "127.0.0.1"] },
+        url: "http://127.0.0.1:0",
+        command: {
+          executable: "pnpm",
+          args: ["ui:dev", "--host", "127.0.0.1", "--port", "{port}"],
+        },
       },
     },
   ],

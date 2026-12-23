@@ -5,7 +5,7 @@
 - The dashboard dev server (`pnpm ui:dev`) derives practice definitions from `catalog-seed/` through `src/ui/dev/fixtures.ts`; only repositories and outcomes are synthetic.
 - Evaluation never executes repository code or writes to evaluated repositories; unavailable evidence is `unknown`, never `pass`. Catalog writes go only to `CATALOG_REPO`.
 - Changing any file under `catalog-seed/` changes the built-in version, so every stored result goes stale and all repositories are requeued on the next deploy.
-- Run `pnpm check` before opening a pull request. It never migrates or deploys. Fix shared Oxforge findings rather than suppressing them.
+- Run `pnpm check` before opening a pull request. Allow about 25 seconds with dependencies and Chromium cached for typecheck, lint, formatting, Vitest with local D1, builds, a deploy dry run and Chromium dashboard tests. Fixtures skip live GitHub and Auth. No remote migrations or deployments run. Fix shared Oxforge findings rather than suppressing them.
 
 ## Scripts: native first
 
