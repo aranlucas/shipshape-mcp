@@ -42,6 +42,16 @@ export const overviewQuery = queryOptions({
       : false,
 });
 
+export function prioritiesQuery({ catalog, sweep }: OverviewResponse) {
+  return queryOptions({
+    // Share overview invalidation and refresh the ranking as a sweep progresses.
+    queryKey: [...queryKeys.overview, "priorities", catalog.sha, sweep],
+    queryFn: ({ signal }) => api.priorities(signal),
+    refetchOnMount: true,
+    gcTime: 0,
+  });
+}
+
 export function repoQuery(owner: string, name: string) {
   return queryOptions({
     queryKey: [...queryKeys.repos, owner, name],

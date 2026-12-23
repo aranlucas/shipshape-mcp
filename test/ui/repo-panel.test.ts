@@ -110,6 +110,14 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("reportError", vi.fn());
   client = createQueryClient();
+  vi.spyOn(api, "priorities").mockResolvedValue({
+    catalog: { sha: null, loadedAt: null },
+    actions: [],
+    remaining: 0,
+    unknown: [],
+    unchecked: 0,
+    excluded: 0,
+  });
   window.history.replaceState(null, "", "/app/repos/aranlucas/vienna-travel");
   container = document.createElement("div");
   document.body.replaceChildren(container);

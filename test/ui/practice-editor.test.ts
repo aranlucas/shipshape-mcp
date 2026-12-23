@@ -20,6 +20,14 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("reportError", vi.fn());
   client = createQueryClient();
+  vi.spyOn(api, "priorities").mockResolvedValue({
+    catalog: { sha: null, loadedAt: null },
+    actions: [],
+    remaining: 0,
+    unknown: [],
+    unchecked: 0,
+    excluded: 0,
+  });
   container = document.createElement("div");
   document.body.replaceChildren(container);
   window.history.replaceState(null, "", `/app/practices/${PRACTICE_ID}`);

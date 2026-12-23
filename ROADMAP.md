@@ -2,7 +2,6 @@
 
 ## Now
 
-- **Fix-next list on the dashboard:** see the ranked `maintenance_priorities` queue on the overview page, not only over MCP and `/app/api/priorities`.
 - **Accepted exceptions:** mark one repository's failure as accepted, with a reason, and see it as accepted instead of failing or vanishing.
 
 ## Next
