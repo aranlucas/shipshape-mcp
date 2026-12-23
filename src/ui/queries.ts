@@ -84,5 +84,6 @@ export function practiceQuery(id: string | null) {
     queryFn: id === null ? skipToken : ({ signal }) => api.practice(id, signal),
     // This owner-only editor deliberately takes an initial copy for its draft.
     staleTime: Infinity,
+    refetchOnMount: true,
   });
 }

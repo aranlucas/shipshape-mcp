@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import type {
   ApiErrorResponse,
+  CatalogWriteResponse,
   OverviewResponse,
   PracticeDetailResponse,
   PracticeOrigin,
@@ -47,7 +48,9 @@ function draftFrom(detail: PracticeDetailResponse | null): Draft {
 
 type Issues = NonNullable<ApiErrorResponse["issues"]>;
 
-type SaveResult = { ok: true; sha: string } | { ok: false; error: string; issues: Issues };
+type SaveResult =
+  | ({ ok: true } & CatalogWriteResponse)
+  | { ok: false; error: string; issues: Issues };
 
 interface EditorProps {
   overview: OverviewResponse;
@@ -165,8 +168,10 @@ function SaveFeedback({ result, repository }: SaveFeedbackProps) {
       )}
       {result?.ok && (
         <p className="notice notice-ok" role="status">
-          Saved to {repository} as commit <code>{result.sha.slice(0, 7)}</code>. Repositories are
-          being checked again.
+          Saved to {repository} as commit <code>{result.catalogSha.slice(0, 7)}</code>.{" "}
+          {result.reloadPending
+            ? "Reload pending. Refresh this page later to see the change."
+            : "Repositories are being checked again."}
         </p>
       )}
     </>
@@ -289,12 +294,18 @@ function PracticeForm({ overview, id, detail }: FormProps) {
 
   const saving = saveMutation.isPending || deleteMutation.isPending || resetMutation.isPending;
 
+  const pending = Boolean(result?.ok && result.reloadPending);
   const original = draftFrom(detail);
   const dirty = JSON.stringify(draft) !== JSON.stringify(original) || id === null;
   const summary = overview.practices.find((item) => item.id === id) ?? detail?.practice ?? null;
 
   function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (pending) {
+      return;
+    }
+
     const target = id ?? yamlId(draft.yaml);
 
     if (!target) {
@@ -322,9 +333,9 @@ function PracticeForm({ overview, id, detail }: FormProps) {
       },
       {
         onSuccess: (saved, variables) => {
-          setResult({ ok: true, sha: saved.catalogSha });
+          setResult({ ok: true, ...saved });
 
-          if (id === null) {
+          if (id === null && !saved.reloadPending) {
             navigate(paths.practice(variables.id), { replace: true });
           }
         },
@@ -344,7 +355,13 @@ function PracticeForm({ overview, id, detail }: FormProps) {
     }
 
     deleteMutation.mutate(id, {
-      onSuccess: () => navigate(paths.practices, { replace: true }),
+      onSuccess: (saved) => {
+        if (saved.reloadPending) {
+          setResult({ ok: true, ...saved });
+        } else {
+          navigate(paths.practices, { replace: true });
+        }
+      },
       onError: (cause) =>
         setResult({
           ok: false,
@@ -360,7 +377,13 @@ function PracticeForm({ overview, id, detail }: FormProps) {
     }
 
     resetMutation.mutate(id, {
-      onSuccess: () => {
+      onSuccess: (saved) => {
+        if (saved.reloadPending) {
+          setResult({ ok: true, ...saved });
+
+          return;
+        }
+
         setDraft(draftFrom(client.getQueryData(practiceQuery(id).queryKey) ?? null));
         setConfirming(null);
         setResult(null);
@@ -388,14 +411,18 @@ function PracticeForm({ overview, id, detail }: FormProps) {
           <SaveFeedback result={result} repository={overview.catalog.repo} />
 
           <div className="editor-actions">
-            <button type="submit" className="button button-primary" disabled={saving || !dirty}>
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={saving || pending || !dirty}
+            >
               {saving ? "Saving…" : id === null ? "Add practice" : "Save practice"}
             </button>
             {id !== null && (
               <button
                 type="button"
                 className="button button-quiet"
-                disabled={saving || !dirty}
+                disabled={saving || pending || !dirty}
                 onClick={() => setDraft(original)}
               >
                 Discard changes
@@ -405,7 +432,7 @@ function PracticeForm({ overview, id, detail }: FormProps) {
               <CatalogActions
                 id={id}
                 origin={summary?.origin}
-                saving={saving}
+                saving={saving || pending}
                 confirming={confirming}
                 onSelect={setConfirming}
                 onReset={reset}

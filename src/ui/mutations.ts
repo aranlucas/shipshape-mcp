@@ -33,7 +33,7 @@ export function savePracticeMutationOptions(client: QueryClient) {
 export function deletePracticeMutationOptions(client: QueryClient) {
   return mutationOptions({
     mutationFn: (id: string) => api.deletePractice(id),
-    onSuccess: async (_, id) => {
+    onSuccess: async (saved, id) => {
       // A deleted resource must not be refetched while its editor is still mounted.
       await Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.overview }),
@@ -43,7 +43,14 @@ export function deletePracticeMutationOptions(client: QueryClient) {
           predicate: (query) => query.queryKey[1] !== id,
         }),
       ]);
-      client.removeQueries({ queryKey: practiceQuery(id).queryKey, exact: true });
+      const queryKey = practiceQuery(id).queryKey;
+
+      if (saved.reloadPending) {
+        // Keep the editor mounted to show the commit confirmation.
+        await client.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
+      } else {
+        client.removeQueries({ queryKey, exact: true });
+      }
     },
   });
 }

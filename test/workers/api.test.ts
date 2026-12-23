@@ -9,6 +9,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppEnv, EvaluationMessage } from "@/env";
+import * as catalog from "@/practices/catalog";
 import worker from "@/index";
 import { createSession, SESSION_COOKIE_NAME } from "@/web/session";
 import { BUILT_IN_SOURCES } from "@test/helpers/no-built-in-sources";
@@ -1110,6 +1111,25 @@ describe("built-in practices", () => {
 
     expect(response.status).toBe(200);
     expect(commitMessage(requests)).toBe("practice(broken): delete from dashboard");
+  });
+
+  it.each([
+    ["PUT", "husky", JSON.stringify({ yaml: validYaml })],
+    ["DELETE", "husky", undefined],
+    ["POST", "husky/reset", "{}"],
+  ] as const)("reports a committed %s as pending when reload fails", async (method, path, body) => {
+    const { fetchMock } = gitDataFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(catalog, "loadCatalog").mockRejectedValue(new Error("Reload failed"));
+
+    const response = await request(`/app/api/practices/${path}`, {
+      method,
+      headers: { origin: ORIGIN },
+      ...(body && { body }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await parseJson(response)).toEqual({ catalogSha: nextCatalogSha, reloadPending: true });
   });
 
   it("resets an override by deleting its catalog folder without a marker", async () => {

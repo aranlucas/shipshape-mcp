@@ -90,7 +90,11 @@ export const ApiErrorResponseSchema = z.strictObject({
   issues: z.array(z.strictObject({ path: z.string(), message: z.string() })).optional(),
 });
 
-export const CatalogWriteResponseSchema = z.strictObject({ catalogSha: z.string() });
+export const CatalogWriteResponseSchema = z.strictObject({
+  catalogSha: z.string(),
+  reloadPending: z.boolean().optional(),
+});
+
 export const RefreshResponseSchema = z.strictObject({ queued: z.number() });
 
 const priorityRepo = z.strictObject({
