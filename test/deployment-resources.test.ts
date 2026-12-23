@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deploymentResources } from "@/deployment-resources";
+import cloudflareConfig from "../cloudflare.config";
 import manifest from "../package.json" with { type: "json" };
 
 const config = {
@@ -7,6 +8,21 @@ const config = {
   previewD1DatabaseId: "preview-database",
   previewOAuthKvId: "preview-kv",
 };
+
+it("gives each evaluation its own Worker invocation with bounded retries", () => {
+  const { worker } = cloudflareConfig({ mode: "production", isPreview: false });
+
+  expect(worker.triggers).toContainEqual(
+    expect.objectContaining({
+      type: "queue",
+      name: "shipshape-evaluations",
+      maxBatchSize: 1,
+      maxConcurrency: 1,
+      maxRetries: 3,
+      deadLetterQueue: "shipshape-evaluations-failed",
+    }),
+  );
+});
 
 describe("preview resource isolation", () => {
   it("configures real project defaults for Workers Builds", () => {

@@ -1,0 +1,82 @@
+import { env } from "cloudflare:test";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { queueSendResponse } from "@test/helpers/queue";
+import { snapshotRepository } from "@test/helpers/snapshot";
+import type { AppEnv } from "@/env";
+import * as inventory from "@/inventory/sync";
+import { logger } from "@/logger";
+import * as catalog from "@/practices/catalog";
+import { readCatalogRow, upsertRepositories, writeCatalog } from "@/practices/store";
+import { handleScheduled } from "@/scheduled";
+
+// SAFETY: cloudflare:test provides the Worker bindings for the scheduled sweep.
+const appEnv = env as AppEnv;
+
+const stored = {
+  repo: "AranLucas/Practices",
+  sha: "a".repeat(40),
+  practices: [],
+  disabled: ["pinned-actions"],
+};
+
+describe("daily evaluation sweep", () => {
+  let sendBatch: MockInstance<AppEnv["EVALUATIONS"]["sendBatch"]>;
+
+  beforeEach(async () => {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM repositories"),
+      env.DB.prepare("DELETE FROM catalog"),
+    ]);
+    await upsertRepositories(env.DB, [snapshotRepository], "2026-10-01T00:00:00Z");
+    vi.spyOn(inventory, "syncInventory").mockResolvedValue([snapshotRepository]);
+    sendBatch = vi.spyOn(appEnv.EVALUATIONS, "sendBatch").mockResolvedValue(queueSendResponse);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("warns and queues work against the last matching catalog when it leaves inventory", async () => {
+    await writeCatalog(env.DB, stored, "2026-10-01T00:00:00Z");
+    const before = await readCatalogRow(env.DB);
+    const warning = vi.spyOn(logger, "warn");
+
+    await handleScheduled(appEnv);
+
+    expect(warning).toHaveBeenCalledWith(
+      expect.objectContaining({
+        category: "CatalogUnavailableError",
+        loadedAt: "2026-10-01T00:00:00Z",
+      }),
+      "sweep_using_stored_catalog",
+    );
+    expect(await readCatalogRow(env.DB)).toEqual(before);
+    expect(sendBatch.mock.calls.flatMap(([batch]) => [...batch])).toMatchObject([
+      { body: { repo: snapshotRepository.fullName, reason: "sweep" } },
+    ]);
+  });
+
+  it.each(["missing", "unversioned", "different"])(
+    "rejects a %s saved catalog when the live one is absent",
+    async (state) => {
+      if (state === "different") {
+        await writeCatalog(env.DB, { ...stored, repo: "octo/other" }, "2026-10-01T00:00:00Z");
+      } else if (state === "unversioned") {
+        await env.DB.prepare("INSERT INTO catalog (id, repo) VALUES (1, ?)")
+          .bind(stored.repo)
+          .run();
+      }
+
+      await expect(handleScheduled(appEnv)).rejects.toBeInstanceOf(catalog.CatalogUnavailableError);
+      expect(sendBatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("propagates other catalog failures even with a matching saved copy", async () => {
+    await writeCatalog(env.DB, stored, "2026-10-01T00:00:00Z");
+    vi.spyOn(catalog, "loadCatalog").mockRejectedValue(new Error("Catalog tree is truncated"));
+
+    await expect(handleScheduled(appEnv)).rejects.toThrow("Catalog tree is truncated");
+    expect(sendBatch).not.toHaveBeenCalled();
+  });
+});

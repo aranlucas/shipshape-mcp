@@ -271,6 +271,49 @@ describe("durable evaluation jobs", () => {
     expect(await pending()).toMatchObject({ pending: 0 });
   });
 
+  it("recovers an interrupted evaluation after its lease expires without resetting attempts", async () => {
+    const repos = await seed();
+    const spies = queueSpies();
+    mockGitHub();
+    await enqueueRepositories(appEnv, repos, "sweep");
+    const [body] = spies.messages();
+
+    // Simulate termination after claiming, then a redelivery before the lease expires.
+    await leaseFor(body.jobId);
+    expect((await runQueue([body])).explicitAcks).toEqual(["message-1"]);
+    expect(fetch).not.toHaveBeenCalled();
+    await appEnv.DB.prepare("UPDATE evaluation_jobs SET lease_until = 0 WHERE id = ?")
+      .bind(body.jobId)
+      .run();
+    await reconcileJobs(appEnv);
+    expect(spies.messages()).toEqual([body, body]);
+
+    await runQueue([spies.messages()[1]]);
+    expect(await jobs.readJob(appEnv.DB, body.jobId)).toMatchObject({
+      status: "completed",
+      attempts: 2,
+    });
+    expect(await pending()).toMatchObject({ pending: 0 });
+  });
+
+  it("makes no D1 writes when the minute reconciliation has nothing to recover", async () => {
+    const changes = () => appEnv.DB.prepare("SELECT total_changes() AS n").first<number>("n");
+    const before = await changes();
+    await reconcileJobs(appEnv);
+    expect(await changes()).toBe(before);
+  });
+
+  it("repairs stale progress including running jobs and delayed retries", async () => {
+    const repos = await seed([repository("octo/one", 1), repository("octo/two", 2)]);
+    await jobs.createRun(appEnv.DB, repos, "sweep", { id: "sweep" });
+    await leaseFor("sweep:octo/one");
+    await jobs.retryJob(appEnv.DB, await leaseFor("sweep:octo/two"), 600);
+    await appEnv.DB.prepare("UPDATE sweep SET pending = 0 WHERE id = 1").run();
+
+    await jobs.recoverJobs(appEnv.DB);
+    expect(await pending()).toEqual({ pending: 2, last_completed_at: null });
+  });
+
   it("keeps accepted jobs when publishing fails and recovers the outbox", async () => {
     const repos = await seed();
     const spies = queueSpies();
