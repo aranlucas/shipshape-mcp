@@ -24,7 +24,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
+
+      # The first parent of GitHub's PR merge commit is the base branch.
+      - name: Check committed patch
+        run: git diff --check HEAD^1 HEAD
 
       - name: Set up pnpm, Node.js, and dependencies
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -42,7 +47,7 @@ jobs:
             run: pnpm lint && pnpm format:check
 
           - name: Typecheck
-            run: pnpm typecheck
+            run: pnpm exec tsc --noEmit
 
           - name: Test
             run: pnpm test
@@ -50,7 +55,7 @@ jobs:
           - name: Preview build and production deploy dry run
             run: pnpm build:preview && pnpm dry-run
 
-      - name: Check patch hygiene
+      - name: Check workspace changes
         run: git diff --check
 
   e2e:
