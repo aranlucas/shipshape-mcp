@@ -1,11 +1,15 @@
 import { z } from "zod";
-import { ConfigObjectSchema, type ConfigDocument, type ConfigValue } from "./config-value";
+import {
+  ConfigObjectSchema,
+  isConfigObject,
+  type ConfigDocument,
+  type ConfigValue,
+} from "./config-value";
 import type { CheckOutcome } from "./checks/result";
 import { inspectDraftJobGuard } from "./draft-job-guard";
-import { readTextFile } from "./repository-files";
+import { readYamlObject } from "./repository-files";
 import { isWorkflowPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
-import { parseWorkflow } from "./workflows";
 
 const REQUIRED_EVENTS = ["opened", "synchronize", "reopened", "ready_for_review"];
 
@@ -173,16 +177,14 @@ function cancellationEnabled(value: ConfigValue | undefined): boolean | null {
 }
 
 function inspectJobs(workflow: ConfigDocument): CheckOutcome[] {
-  const jobs = ConfigObjectSchema.safeParse(workflow.jobs).data;
+  const jobs = workflow.jobs;
 
-  if (!jobs || !Object.keys(jobs).length) {
+  if (!isConfigObject(jobs) || !Object.keys(jobs).length) {
     return [{ state: "unknown", detail: "Workflow jobs could not be read or are empty." }];
   }
 
-  return Object.entries(jobs).flatMap(([id, value]) => {
-    const job = ConfigObjectSchema.safeParse(value).data;
-
-    if (!job) {
+  return Object.entries(jobs).flatMap(([id, job]) => {
+    if (!isConfigObject(job)) {
       return [{ state: "unknown", detail: `jobs.${id} could not be read.` }];
     }
 
@@ -231,10 +233,9 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
   const inspected: string[] = [];
 
   for (const path of paths) {
-    const file = readTextFile(snapshot, path);
-    const workflow = file.status === "available" ? parseWorkflow(file.value) : null;
+    const file = readYamlObject(snapshot, path, "Workflow could not be read or parsed.");
 
-    if (!workflow) {
+    if (file.status !== "available") {
       results.push({
         state: "unknown",
         path,
@@ -244,6 +245,7 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
       continue;
     }
 
+    const workflow = file.value;
     const triggers = WorkflowEvents.safeParse(workflow.on);
 
     if (!triggers.success) {

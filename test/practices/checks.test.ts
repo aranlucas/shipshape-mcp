@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as yaml from "@/practices/yaml";
 import { CheckSchema, parsePractice, type Check } from "@/practices/schema";
 import { aggregate, runCheck } from "@/practices/checks";
 import { makeSnapshot } from "@test/helpers/snapshot";
@@ -468,6 +469,73 @@ checks:
 describe("workflow checks", () => {
   const files = { ".github/workflows/ci.yml": workflow };
 
+  it("parses each workflow once across checks and keeps snapshots separate", () => {
+    const file = ".github/workflows/ci.yml";
+    const snapshot = makeSnapshot({ paths: [file], files });
+    const pinned = { type: "workflow", check: "pinned-actions" };
+    const parse = vi.spyOn(yaml, "parseYaml");
+
+    try {
+      expect(result(pinned, snapshot).state).toBe("pass");
+      expect(result({ type: "pnpm-setup" }, snapshot).state).toBe("pass");
+      expect(result({ type: "pr-workflow-efficiency" }, snapshot).state).toBe("fail");
+      expect(parse).toHaveBeenCalledTimes(1);
+
+      const other = makeSnapshot({ paths: [file], files: { [file]: "jobs: [" } });
+
+      expect(result(pinned, other)).toMatchObject({
+        state: "unknown",
+        detail: "Workflow could not be parsed.",
+      });
+      expect(result({ type: "preferred-package-manager" }, other)).toMatchObject({
+        state: "unknown",
+        detail: `Could not parse ${file}: Invalid YAML`,
+      });
+      expect(result(pinned, snapshot).state).toBe("pass");
+      expect(parse).toHaveBeenCalledTimes(2);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it("keeps the parser and current file contents specific to each check", () => {
+    const file = ".github/workflows/ci.yml";
+    const snapshot = makeSnapshot({ paths: [file], files });
+    const check = { type: "yaml-path", file, path: "name", equals: "CI" };
+
+    expect(result(check, snapshot).state).toBe("pass");
+    expect(result({ ...check, type: "json-path" }, snapshot).state).toBe("unknown");
+    snapshot.files.set(file, "name: Release");
+    expect(result(check, snapshot)).toMatchObject({ state: "fail", actual: "Release" });
+    snapshot.files.set(file, { error: "Read budget exceeded" });
+    expect(result(check, snapshot)).toMatchObject({
+      state: "unknown",
+      detail: "Read budget exceeded",
+    });
+  });
+
+  it("still evaluates later workflows after a maximum-size manifest fills the cache", () => {
+    const file = "package.json";
+    const path = ".github/workflows/ci.yml";
+
+    const snapshot = makeSnapshot({
+      paths: [file, path],
+      files: {
+        [file]: '{"name":"demo"}'.padEnd(512 * 1024),
+        [path]: "jobs: {build: {steps: [{uses: actions/checkout@v4}]}}",
+      },
+    });
+
+    expect(result({ type: "json-path", file, path: "name", equals: "demo" }, snapshot).state).toBe(
+      "pass",
+    );
+    expect(result({ type: "workflow", check: "pinned-actions" }, snapshot)).toMatchObject({
+      state: "fail",
+      actual: "actions/checkout@v4",
+      path,
+    });
+  });
+
   it.each(["least-privilege-token", "pinned-actions", "dependency-review"])(
     "passes %s when all workflows satisfy the helper",
     (check) => {
@@ -737,6 +805,21 @@ describe("typed branch protection expectations", () => {
 });
 
 describe("diagnostic formatting", () => {
+  it("keeps the longest complete prefix that fits the JSON byte budget", () => {
+    const check = { type: "file-contains", path: "README.md", text: "Shipshape" };
+
+    const preview = (text: string) =>
+      result(check, makeSnapshot({ files: { "README.md": text } })).actual;
+
+    // JSON quotes and the truncation suffix take 29 bytes. This prefix takes 2,019.
+    const prefix = `${"x".repeat(2007)}🙂\n\u0001`;
+    const suffix = "… [truncated for storage]";
+
+    expect(preview("x".repeat(2046))).toBe("x".repeat(2046));
+    expect(preview(prefix + "x".repeat(100))).toBe(prefix + suffix);
+    expect(preview("x".repeat(2018) + "🙂".repeat(100))).toBe("x".repeat(2018) + suffix);
+  });
+
   it("bounds multibyte evidence and read errors after evaluation", () => {
     const text = "🙂".repeat(4096);
     const check = { type: "file-contains", path: "README.md", text: "Shipshape" };

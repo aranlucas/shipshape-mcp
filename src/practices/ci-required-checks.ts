@@ -1,12 +1,10 @@
 import { z } from "zod";
-import { ConfigObjectSchema } from "./config-value";
+import { isConfigObject, isConfigObjectMap } from "./config-value";
 import { readConfigFile } from "./repository-files";
 import type { CheckOutcome } from "./checks/result";
 import type { RepoSnapshot } from "./snapshot";
 
 export const CI_WORKFLOW_PATH = ".github/workflows/ci.yml";
-
-const WorkflowJobs = z.object({ jobs: z.record(z.string(), ConfigObjectSchema) });
 
 const JobName = z.string().min(1).max(255);
 
@@ -23,15 +21,15 @@ export function inspectCiRequiredChecks(snapshot: RepoSnapshot): CheckOutcome {
     return { ...evidence, state: "unknown", detail: file.detail };
   }
 
-  const workflow = WorkflowJobs.safeParse(file.value);
+  const workflow = file.value;
 
-  if (!workflow.success) {
+  if (!isConfigObject(workflow) || !isConfigObjectMap(workflow.jobs)) {
     return { ...evidence, state: "unknown", detail: "CI jobs could not be read." };
   }
 
   const names: string[] = [];
 
-  for (const [id, job] of Object.entries(workflow.data.jobs)) {
+  for (const [id, job] of Object.entries(workflow.jobs)) {
     const name = JobName.safeParse(job.name === undefined ? id : job.name);
 
     // Matrix expansion and reusable workflow calls report runtime-dependent contexts.

@@ -1,6 +1,6 @@
 import type { Check } from "../schema";
 import type { RepoSnapshot } from "../snapshot";
-import { readTextFile } from "../repository-files";
+import { readYamlObject } from "../repository-files";
 import { isWorkflowPath } from "../repository-paths";
 import { inspectWorkflow, type WorkflowInspection } from "../workflows";
 import type { CheckOutcome } from "./result";
@@ -35,7 +35,7 @@ export function inspectWorkflows(check: WorkflowCheck, snapshot: RepoSnapshot): 
   }
 
   const states = workflowPaths.map((path) => {
-    const file = readTextFile(snapshot, path);
+    const file = readYamlObject(snapshot, path, "Workflow could not be parsed.");
 
     if (file.status !== "available") {
       return {

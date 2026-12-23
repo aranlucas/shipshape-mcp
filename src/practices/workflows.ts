@@ -1,14 +1,10 @@
-/* oxlint-disable oxc/branches-sharing-code */
-
 import { z } from "zod";
 import {
-  ConfigObjectSchema,
-  ConfigValueSchema,
+  isConfigObject,
   configObject as object,
   type ConfigDocument,
   type ConfigValue,
 } from "./config-value";
-import { parseYaml } from "./yaml";
 
 export type WorkflowCheck = "least-privilege-token" | "pinned-actions" | "dependency-review";
 
@@ -23,13 +19,19 @@ interface WorkflowUse {
   location: string;
 }
 
-function stepUses(value: ConfigValue | undefined, location: string): WorkflowUse[] {
-  const steps = z.array(ConfigValueSchema).safeParse(value).data ?? [];
+const Reference = z.string().optional();
 
-  return steps.flatMap((item, index) => {
+const EventList = z.array(z.string());
+
+function stepUses(value: ConfigValue | undefined, location: string): WorkflowUse[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((item, index) => {
     const step = object(item);
     const stepLocation = `${location}.${index}`;
-    const reference = z.string().safeParse(step.uses).data;
+    const reference = Reference.safeParse(step.uses).data;
     const uses = reference ? [{ reference, location: `${stepLocation}.uses` }] : [];
 
     return [...uses, ...stepUses(step.parallel, `${stepLocation}.parallel`)];
@@ -40,7 +42,7 @@ function workflowUses(workflow: ConfigDocument): WorkflowUse[] {
   return Object.entries(object(workflow.jobs)).flatMap(([name, value]) => {
     const job = object(value);
     const location = `jobs.${name}`;
-    const reference = z.string().safeParse(job.uses).data;
+    const reference = Reference.safeParse(job.uses).data;
     const uses = reference ? [{ reference, location: `${location}.uses` }] : [];
 
     return [...uses, ...stepUses(job.steps, `${location}.steps`)];
@@ -50,19 +52,15 @@ function workflowUses(workflow: ConfigDocument): WorkflowUse[] {
 function workflowTriggersPullRequest(workflow: ConfigDocument): boolean {
   const events = workflow.on;
 
-  if (z.literal("pull_request").safeParse(events).success) {
+  if (events === "pull_request") {
     return true;
   }
 
-  const eventList = z.array(z.string()).safeParse(events).data;
-
-  if (eventList) {
-    return eventList.includes("pull_request");
+  if (Array.isArray(events)) {
+    return EventList.safeParse(events).data?.includes("pull_request") ?? false;
   }
 
-  const eventMap = ConfigObjectSchema.safeParse(events).data;
-
-  return eventMap ? Object.hasOwn(eventMap, "pull_request") : false;
+  return isConfigObject(events) && Object.hasOwn(events, "pull_request");
 }
 
 function permissionBlocksAreMinimal(workflow: ConfigDocument): boolean {
@@ -80,32 +78,20 @@ function permissionBlocksAreMinimal(workflow: ConfigDocument): boolean {
     return Object.hasOwn(permissions, "permissions") ? permissions.permissions : undefined;
   });
 
-  if (!workflowHasPermissions) {
-    if (!jobPermissions.length || jobPermissions.some((item) => item === undefined)) {
-      return false;
-    }
-
-    blocks.push(...jobPermissions.filter((item): item is ConfigValue => item !== undefined));
-  } else {
-    blocks.push(...jobPermissions.filter((item): item is ConfigValue => item !== undefined));
+  if (
+    !workflowHasPermissions &&
+    (!jobPermissions.length || jobPermissions.some((item) => item === undefined))
+  ) {
+    return false;
   }
 
-  return blocks.every((block) => {
-    const allPermissions = z.enum(["read-all", "write-all"]).safeParse(block).data;
+  blocks.push(...jobPermissions.filter((item) => item !== undefined));
 
-    if (allPermissions) {
-      return false;
-    }
-
-    const scopes = ConfigObjectSchema.safeParse(block).data;
-
-    return (
-      scopes !== undefined &&
-      Object.values(scopes).every(
-        (permission) => z.enum(["read", "none"]).safeParse(permission).success,
-      )
-    );
-  });
+  return blocks.every(
+    (block) =>
+      isConfigObject(block) &&
+      Object.values(block).every((permission) => permission === "read" || permission === "none"),
+  );
 }
 
 function useIsPinned(reference: string): boolean {
@@ -127,21 +113,7 @@ function hasDependencyReview(workflow: ConfigDocument): boolean {
   );
 }
 
-export function parseWorkflow(content: string): ConfigDocument | null {
-  try {
-    return ConfigObjectSchema.safeParse(parseYaml(content)).data ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function inspectWorkflow(content: string, check: WorkflowCheck): WorkflowInspection {
-  const parsed = parseWorkflow(content);
-
-  if (!parsed) {
-    return { state: "unknown", detail: "Workflow could not be parsed." };
-  }
-
+export function inspectWorkflow(parsed: ConfigDocument, check: WorkflowCheck): WorkflowInspection {
   if (check === "pinned-actions") {
     const unpinned = workflowUses(parsed).filter((use) => !useIsPinned(use.reference));
 

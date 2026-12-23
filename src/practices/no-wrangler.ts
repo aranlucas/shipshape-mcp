@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { ConfigObjectSchema, type ConfigDocument, type ConfigValue } from "./config-value";
+import {
+  isConfigObject,
+  isConfigObjectMap,
+  type ConfigDocument,
+  type ConfigValue,
+} from "./config-value";
 import type { CheckOutcome } from "./checks/result";
 import { readConfigFile } from "./repository-files";
 import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
@@ -13,7 +18,11 @@ const DEPENDENCY_SECTIONS = [
   "peerDependencies",
 ] as const;
 
-const Scripts = z.record(z.string(), z.string());
+const Text = z.string();
+
+const Reference = Text.optional();
+
+const Scripts = z.record(Text, Text);
 
 // A bounded command recognizer: quoted prose is not an executable invocation.
 const WRANGLER_COMMAND =
@@ -54,17 +63,14 @@ function summarize(outcomes: CheckOutcome[]): CheckOutcome {
 
 function inspectManifest(manifest: ConfigDocument): CheckOutcome {
   // Check names before validating versions so a known banned declaration still fails.
-  const declarations = DEPENDENCY_SECTIONS.map((section) =>
-    ConfigObjectSchema.safeParse(manifest[section]),
-  );
+  const declarations = DEPENDENCY_SECTIONS.map((section) => manifest[section]);
 
-  const banned = declarations.find(
+  const banned = declarations.some(
     (section) =>
-      section.success &&
-      Object.entries(section.data).some(
+      isConfigObject(section) &&
+      Object.entries(section).some(
         ([name, version]) =>
-          name === "wrangler" ||
-          /^npm:wrangler(?:@|$)/u.test(z.string().safeParse(version).data ?? ""),
+          name === "wrangler" || /^npm:wrangler(?:@|$)/u.test(Text.safeParse(version).data ?? ""),
       ),
   );
 
@@ -75,17 +81,16 @@ function inspectManifest(manifest: ConfigDocument): CheckOutcome {
     };
   }
 
-  const invalid = DEPENDENCY_SECTIONS.some(
-    (section) => manifest[section] !== undefined && !Scripts.safeParse(manifest[section]).success,
+  const invalid = declarations.some(
+    (section) => section !== undefined && !Scripts.safeParse(section).success,
   );
 
-  const scripts = ConfigObjectSchema.safeParse(
-    manifest.scripts === undefined ? {} : manifest.scripts,
-  );
+  const scripts = manifest.scripts === undefined ? {} : manifest.scripts;
+  const hasScripts = isConfigObject(scripts);
 
-  const commands = scripts.success
-    ? Object.entries(scripts.data).map(([name, source]) => {
-        const text = z.string().safeParse(source);
+  const commands = hasScripts
+    ? Object.entries(scripts).map(([name, source]) => {
+        const text = Text.safeParse(source);
 
         const outcome: CheckOutcome = text.success
           ? inspectCommand(text.data)
@@ -97,7 +102,7 @@ function inspectManifest(manifest: ConfigDocument): CheckOutcome {
 
   return summarize([
     ...commands,
-    ...(invalid || !scripts.success
+    ...(invalid || !hasScripts
       ? [
           {
             state: "unknown" as const,
@@ -109,15 +114,13 @@ function inspectManifest(manifest: ConfigDocument): CheckOutcome {
 }
 
 function inspectSteps(value: ConfigValue | undefined): CheckOutcome[] {
-  const steps = z.array(ConfigObjectSchema).safeParse(value);
-
-  if (!steps.success) {
+  if (!Array.isArray(value) || !value.every(isConfigObject)) {
     return [{ state: "unknown", detail: "Workflow or composite action steps could not be read." }];
   }
 
-  return steps.data.flatMap((step) => {
+  return value.flatMap((step) => {
     const outcomes: CheckOutcome[] = [];
-    const use = z.string().safeParse(step.uses).data;
+    const use = Reference.safeParse(step.uses).data;
 
     if (use && /^cloudflare\/wrangler-action(?:\/[^@]+)?@/iu.test(use)) {
       outcomes.push({
@@ -128,7 +131,7 @@ function inspectSteps(value: ConfigValue | undefined): CheckOutcome[] {
     }
 
     if (step.run !== undefined) {
-      const run = z.string().safeParse(step.run);
+      const run = Text.safeParse(step.run);
 
       outcomes.push(
         run.success
@@ -147,25 +150,23 @@ function inspectSteps(value: ConfigValue | undefined): CheckOutcome[] {
 
 function inspectWorkflow(config: ConfigDocument, composite: boolean): CheckOutcome {
   if (composite) {
-    const runs = ConfigObjectSchema.safeParse(config.runs);
+    const runs = config.runs;
 
-    if (!runs.success) {
+    if (!isConfigObject(runs)) {
       return { state: "unknown", detail: "Action execution configuration could not be read." };
     }
 
-    return runs.data.using === "composite"
-      ? summarize(inspectSteps(runs.data.steps))
-      : { state: "pass" };
+    return runs.using === "composite" ? summarize(inspectSteps(runs.steps)) : { state: "pass" };
   }
 
-  const jobs = z.record(z.string(), ConfigObjectSchema).safeParse(config.jobs);
+  const jobs = config.jobs;
 
-  if (!jobs.success) {
+  if (!isConfigObjectMap(jobs)) {
     return { state: "unknown", detail: "Workflow jobs could not be read." };
   }
 
   return summarize(
-    Object.values(jobs.data).flatMap((job) =>
+    Object.values(jobs).flatMap((job) =>
       job.uses !== undefined
         ? [
             {
@@ -193,15 +194,13 @@ function inspectFile(snapshot: RepoSnapshot, path: string): CheckOutcome {
     };
   }
 
-  const config = ConfigObjectSchema.safeParse(file.value);
-
-  if (!config.success) {
+  if (!isConfigObject(file.value)) {
     return { state: "unknown", path, detail: "Expected a configuration object." };
   }
 
   const outcome = isPackageManifestPath(path)
-    ? inspectManifest(config.data)
-    : inspectWorkflow(config.data, !path.startsWith(".github/workflows/"));
+    ? inspectManifest(file.value)
+    : inspectWorkflow(file.value, !path.startsWith(".github/workflows/"));
 
   return { ...outcome, path };
 }

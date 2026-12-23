@@ -1,13 +1,19 @@
 import { z } from "zod";
 import { CI_WORKFLOW_PATH } from "./ci-required-checks";
-import { ConfigObjectSchema, type ConfigDocument, type ConfigValue } from "./config-value";
+import {
+  configObject,
+  isConfigObject,
+  isConfigObjectMap,
+  type ConfigDocument,
+  type ConfigValue,
+} from "./config-value";
 import { readConfigFile } from "./repository-files";
 import type { CheckOutcome } from "./checks/result";
 import type { RepoSnapshot } from "./snapshot";
 
 const Manifest = z.object({ scripts: z.record(z.string(), z.string()).default({}) });
 
-const Workflow = z.object({ jobs: z.record(z.string(), ConfigObjectSchema) });
+const RunCommand = z.string().optional();
 
 type Invocation = "invoked" | "absent" | "unknown";
 
@@ -65,27 +71,25 @@ function stepInvocations(
   uncertain: boolean,
   inheritedDirectory: ConfigValue | undefined,
 ): Invocation[] {
-  const steps = z.array(ConfigObjectSchema).safeParse(value);
-
-  if (!steps.success) {
+  if (!Array.isArray(value) || !value.every(isConfigObject)) {
     return ["unknown"];
   }
 
-  return steps.data.flatMap((step) => {
+  return value.flatMap((step) => {
     const guarded = uncertain || Object.hasOwn(step, "if") || Boolean(step["continue-on-error"]);
 
     if (Object.hasOwn(step, "parallel")) {
       return stepInvocations(step.parallel, scripts, guarded, inheritedDirectory);
     }
 
-    const run = z.string().safeParse(step.run);
+    const run = RunCommand.safeParse(step.run).data;
 
-    if (!run.success) {
+    if (run === undefined) {
       // Action names are not evidence that the package script is invoked.
       return ["absent"];
     }
 
-    const invocation = invokesTest(run.data, scripts);
+    const invocation = invokesTest(run, scripts);
     const directory = step["working-directory"] ?? inheritedDirectory;
 
     return [
@@ -95,10 +99,7 @@ function stepInvocations(
 }
 
 function defaultDirectory(config: ConfigDocument): ConfigValue | undefined {
-  const defaults = ConfigObjectSchema.safeParse(config.defaults).data;
-  const run = ConfigObjectSchema.safeParse(defaults?.run).data;
-
-  return run?.["working-directory"];
+  return configObject(configObject(config.defaults).run)["working-directory"];
 }
 
 export function inspectCiTestScript(snapshot: RepoSnapshot): CheckOutcome {
@@ -138,23 +139,23 @@ export function inspectCiTestScript(snapshot: RepoSnapshot): CheckOutcome {
     };
   }
 
-  const workflow = Workflow.safeParse(file.value);
+  const workflow = file.value;
 
-  if (!workflow.success) {
+  if (!isConfigObject(workflow) || !isConfigObjectMap(workflow.jobs)) {
     return { ...evidence, state: "unknown", detail: "CI jobs could not be read." };
   }
 
-  const root = ConfigObjectSchema.parse(file.value);
+  const directory = defaultDirectory(workflow);
 
   const invocations = new Set(
-    Object.values(workflow.data.jobs).flatMap((job) =>
+    Object.values(workflow.jobs).flatMap((job) =>
       stepInvocations(
         job.steps,
         manifest.data.scripts,
         Object.hasOwn(job, "if") ||
           Boolean(job["continue-on-error"]) ||
           Object.hasOwn(job, "strategy"),
-        defaultDirectory(job) ?? defaultDirectory(root),
+        defaultDirectory(job) ?? directory,
       ),
     ),
   );

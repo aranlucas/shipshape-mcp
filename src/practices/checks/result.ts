@@ -44,23 +44,34 @@ function encodedDiagnosticBytes(text: string): number {
 function diagnosticPreview(value: ConfigValue): DiagnosticPreview {
   const text = stringified(value);
 
-  if (text === null || encodedDiagnosticBytes(text) <= MAX_DIAGNOSTIC_BYTES) {
+  if (
+    text === null ||
+    (text.length <= MAX_DIAGNOSTIC_BYTES && encodedDiagnosticBytes(text) <= MAX_DIAGNOSTIC_BYTES)
+  ) {
     return { text, truncated: false };
   }
 
-  let prefix = "";
+  // Each UTF-16 unit needs at least one JSON byte. Search only that bounded prefix,
+  // at code point boundaries so a multibyte character is never split.
+  const characters = Array.from(text.slice(0, MAX_DIAGNOSTIC_BYTES));
 
-  for (const character of text) {
-    const candidate = `${prefix}${character}${DIAGNOSTIC_TRUNCATION_SUFFIX}`;
+  const preview = (length: number) =>
+    characters.slice(0, length).join("") + DIAGNOSTIC_TRUNCATION_SUFFIX;
 
-    if (encodedDiagnosticBytes(candidate) > MAX_DIAGNOSTIC_BYTES) {
-      break;
+  let low = 0;
+  let high = characters.length;
+
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+
+    if (encodedDiagnosticBytes(preview(middle)) > MAX_DIAGNOSTIC_BYTES) {
+      high = middle - 1;
+    } else {
+      low = middle;
     }
-
-    prefix += character;
   }
 
-  return { text: `${prefix}${DIAGNOSTIC_TRUNCATION_SUFFIX}`, truncated: true };
+  return { text: preview(low), truncated: true };
 }
 
 export function formatCheckResult(check: Check, outcome: CheckOutcome): CheckResult {
