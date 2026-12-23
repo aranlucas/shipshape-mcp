@@ -4,8 +4,10 @@ import manifest from "./package.json" with { type: "json" };
 import * as entrypoint from "./src/index" with { type: "cf-worker" };
 import { deploymentResources } from "./src/deployment-resources.ts";
 
-export default defineConfig(({ mode }) => {
-  const resources = deploymentResources(mode ?? "production", manifest.config, process.env);
+export default defineConfig(({ isPreview, mode: buildMode }) => {
+  // A native Preview can use Vite's default production mode.
+  const mode = isPreview ? "preview" : (buildMode ?? "production");
+  const resources = deploymentResources(mode, manifest.config, process.env);
 
   return {
     worker: {
