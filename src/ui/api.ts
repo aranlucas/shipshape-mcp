@@ -3,6 +3,7 @@ import type {
   CatalogWriteResponse,
   OverviewResponse,
   PracticeDetailResponse,
+  PrioritiesResponse,
   RefreshRequest,
   RefreshResponse,
   RepoDetailResponse,
@@ -81,6 +82,8 @@ async function request<T>(
 const segment = encodeURIComponent;
 
 export const api = {
+  priorities: (signal?: AbortSignal) =>
+    request<PrioritiesResponse>("/app/api/priorities", "GET", undefined, signal),
   overview: (signal?: AbortSignal) =>
     request<OverviewResponse>("/app/api/overview", "GET", undefined, signal),
   repo: (owner: string, name: string, signal?: AbortSignal) =>

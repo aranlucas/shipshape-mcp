@@ -20,6 +20,14 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("reportError", vi.fn());
   client = createQueryClient();
+  vi.spyOn(api, "priorities").mockResolvedValue({
+    catalog: { sha: null, loadedAt: null },
+    actions: [],
+    remaining: 0,
+    unknown: [],
+    unchecked: 0,
+    excluded: 0,
+  });
   container = document.createElement("div");
   document.body.replaceChildren(container);
   window.history.replaceState(null, "", `/app/practices/${PRACTICE_ID}`);
@@ -266,6 +274,19 @@ describe("practice editor queries and mutations", () => {
     expect(container.textContent).toContain("checks.0.type");
     expect(container.textContent).toContain("Unknown check type");
     expect(api.overview).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the commit confirmation visible while a removal awaits reload", async () => {
+    vi.spyOn(api, "deletePractice").mockResolvedValue({
+      catalogSha: "c".repeat(40),
+      reloadPending: true,
+    });
+    await mount();
+    await clickButton("Turn off");
+    await clickButton("Turn off");
+    await flushQueries();
+    expect(container.textContent).toContain("ccccccc");
+    expect(container.textContent).toContain("Reload pending");
   });
 
   it("deletes through a mutation and removes the deleted practice from the cache", async () => {

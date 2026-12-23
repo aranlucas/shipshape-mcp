@@ -83,6 +83,11 @@ export function Practices({ overview }: PracticesProps) {
       {disabled.length > 0 && (
         <section className="practice-group" aria-labelledby="group-disabled">
           <h2 id="group-disabled">Turned off</h2>
+          {turnOn.data?.reloadPending && (
+            <p className="notice notice-ok" role="status">
+              Saved. Reload pending. Refresh this page later to see the change.
+            </p>
+          )}
           {turnOn.error && (
             <p className="notice notice-error" role="alert">
               {turnOn.error instanceof ApiError
@@ -98,7 +103,7 @@ export function Practices({ overview }: PracticesProps) {
                   <button
                     type="button"
                     className="button button-quiet button-small push-end"
-                    disabled={turnOn.isPending}
+                    disabled={turnOn.isPending || turnOn.data?.reloadPending}
                     onClick={() => turnOn.mutate(practice.id)}
                   >
                     {turnOn.isPending && turnOn.variables === practice.id

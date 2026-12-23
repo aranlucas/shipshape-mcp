@@ -42,3 +42,14 @@ checks:
   await app.open("/app/practices/audit-example");
   await expect(screen.getByRole("heading", "Practice not found")).toBeVisible();
 });
+
+test("open the highest-impact fix from the overview", async ({ app, browser, screen }) => {
+  await app.open("/app/");
+  await expect(screen.getByRole("heading", "Fix next")).toBeVisible();
+  const first = browser.locator("#fix-next li:first-child");
+  await expect(first).toContainText("Prevent wasted GitHub Actions runs");
+  await expect(first).toContainText("10 repositories");
+  await browser.locator("#fix-next li:first-child a").click();
+  await expect(browser).toHaveURL(/\/app\/practices\/pr-workflow-efficiency$/);
+  await expect(screen.getByRole("heading", "Prevent wasted GitHub Actions runs")).toBeVisible();
+});

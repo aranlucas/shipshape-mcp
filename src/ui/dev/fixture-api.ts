@@ -1,3 +1,4 @@
+import { rankPriorities } from "../../practices/priorities";
 import { parsePractice } from "../../practices/schema";
 import type { ApiErrorResponse, RefreshRequest, SavePracticeRequest } from "../../api/contract.ts";
 import {
@@ -41,6 +42,22 @@ export function handleFixtureRequest(method: string, url: string, body: string):
 
   if (method === "GET" && parts[0] === "overview") {
     return { status: 200, body: overview(store) };
+  }
+
+  if (method === "GET" && parts[0] === "priorities") {
+    const { catalog, practices, repos } = overview(store);
+
+    const results = [...store.results].flatMap(([repo, row]) =>
+      [...row].map(([practiceId, value]) => ({ repo, practiceId, ...value })),
+    );
+
+    return {
+      status: 200,
+      body: {
+        catalog: { sha: catalog.sha, loadedAt: catalog.loadedAt },
+        ...rankPriorities({ practices, repos, results }),
+      },
+    };
   }
 
   if (method === "GET" && parts[0] === "repos" && parts.length === 3) {

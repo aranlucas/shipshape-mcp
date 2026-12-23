@@ -128,10 +128,10 @@ export interface PrioritiesResponse {
 }
 
 // PUT /app/api/practices/:id   body: { yaml, instructions?, files? }
-// → 200 { catalogSha } | 400 { error, issues?: Array<{path: string; message: string}> }
-// DELETE /app/api/practices/:id → 200 { catalogSha }
+// → 200 CatalogWriteResponse | 400 { error, issues?: Array<{path: string; message: string}> }
+// DELETE /app/api/practices/:id → 200 CatalogWriteResponse
 //   custom practice: removes its folder. Built-in: replaces its folder with a `disabled` marker.
-// POST /app/api/practices/:id/reset → 200 { catalogSha }
+// POST /app/api/practices/:id/reset → 200 CatalogWriteResponse
 //   removes the catalog folder of a built-in, undoing an override or turning it back on.
 // POST /app/api/refresh  body: { repo?: "owner/name" } → 202 { queued: number }
 
@@ -143,6 +143,7 @@ export interface SavePracticeRequest {
 
 export interface CatalogWriteResponse {
   catalogSha: string;
+  reloadPending?: boolean;
 }
 
 export interface ApiErrorResponse {

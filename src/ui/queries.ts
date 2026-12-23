@@ -42,6 +42,16 @@ export const overviewQuery = queryOptions({
       : false,
 });
 
+export function prioritiesQuery({ catalog, sweep }: OverviewResponse) {
+  return queryOptions({
+    // Share overview invalidation and refresh the ranking as a sweep progresses.
+    queryKey: [...queryKeys.overview, "priorities", catalog.sha, sweep],
+    queryFn: ({ signal }) => api.priorities(signal),
+    refetchOnMount: true,
+    gcTime: 0,
+  });
+}
+
 export function repoQuery(owner: string, name: string) {
   return queryOptions({
     queryKey: [...queryKeys.repos, owner, name],
@@ -84,5 +94,6 @@ export function practiceQuery(id: string | null) {
     queryFn: id === null ? skipToken : ({ signal }) => api.practice(id, signal),
     // This owner-only editor deliberately takes an initial copy for its draft.
     staleTime: Infinity,
+    refetchOnMount: true,
   });
 }

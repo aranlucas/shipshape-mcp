@@ -45,14 +45,13 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-`pnpm check` runs typecheck, lint, format check, tests, a preview build and a
-production deploy dry run. It never applies migrations or deploys.
-
-Run `pnpm test:e2e` for the same headless Chromium dashboard test as CI.
+`pnpm check` runs typecheck, lint, format check, tests, a preview build, a
+production deploy dry run and the same headless Chromium dashboard tests as CI.
+It never applies remote migrations or deploys.
 The test runner downloads its pinned browser on first use. On a fresh Linux
 machine, provision the browser's system libraries once with
 `pnpm exec e2e-web install chromium --with-deps` first. The pre-push hook runs
-`pnpm check`, the dashboard test, and `git diff --check`.
+`pnpm check` and `git diff --check`.
 
 For dashboard work without credentials, run `pnpm ui:dev` and open
 `http://localhost:5200/app/`. It uses fixture data.

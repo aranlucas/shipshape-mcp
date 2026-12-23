@@ -3,12 +3,14 @@ import { z } from "zod";
 
 import type {
   ApiErrorResponse,
+  CatalogWriteResponse,
   OverviewResponse,
   PracticeDetailResponse,
   PrioritiesResponse,
   RepoDetailResponse,
 } from "./contract";
 import type { AppEnv } from "../env";
+import { logger } from "../logger";
 import { syncInventory } from "../inventory/sync";
 import { CatalogWriteRefusedError, commitCatalogChange } from "../github/catalog-write";
 import type { GitHubClientOptions } from "../github/client";
@@ -74,7 +76,7 @@ type ApiResponseBody =
   | RepoDetailResponse
   | PracticeDetailResponse
   | PrioritiesResponse
-  | { catalogSha: string }
+  | CatalogWriteResponse
   | { queued: number };
 
 function json(body: ApiResponseBody, status = 200): Response {
@@ -115,9 +117,21 @@ function isKnownPractice(catalog: Catalog, id: string): CatalogPractice | undefi
 const SERVING_REQUEST: GitHubClientOptions = { retry: "bounded" };
 
 // Results from an older catalog are hidden, so re-evaluate now instead of waiting for the push webhook.
-async function reloadCatalogAndRequeue(env: AppEnv): Promise<void> {
-  await loadCatalog(env, SERVING_REQUEST);
-  await enqueueRepositories(env, await listRepositories(env.DB), "catalog");
+async function finishCatalogWrite(env: AppEnv, catalogSha: string): Promise<Response> {
+  try {
+    await loadCatalog(env, SERVING_REQUEST);
+    await enqueueRepositories(env, await listRepositories(env.DB), "catalog");
+  } catch (error) {
+    // The push webhook can retry this work. The commit itself already succeeded.
+    logger.warn(
+      { catalogSha, category: error instanceof Error ? error.name : "unknown" },
+      "catalog_reload_pending",
+    );
+
+    return json({ catalogSha, reloadPending: true });
+  }
+
+  return json({ catalogSha });
 }
 
 async function handleSave(env: AppEnv, request: Request, practiceId: string): Promise<Response> {
@@ -151,9 +165,7 @@ async function handleSave(env: AppEnv, request: Request, practiceId: string): Pr
     files: body.files,
   });
 
-  await reloadCatalogAndRequeue(env);
-
-  return json({ catalogSha }, 200);
+  return finishCatalogWrite(env, catalogSha);
 }
 
 async function handleDelete(env: AppEnv, practiceId: string): Promise<Response> {
@@ -171,9 +183,7 @@ async function handleDelete(env: AppEnv, practiceId: string): Promise<Response> 
     disable: (practice.origin ?? "custom") !== "custom",
   });
 
-  await reloadCatalogAndRequeue(env);
-
-  return json({ catalogSha }, 200);
+  return finishCatalogWrite(env, catalogSha);
 }
 
 /** Removes the catalog folder of a built-in: undoes an override or turns it back on. */
@@ -192,9 +202,8 @@ async function handleReset(env: AppEnv, practiceId: string): Promise<Response> {
   }
 
   const catalogSha = await commitCatalogChange(env, { practiceId, delete: true });
-  await reloadCatalogAndRequeue(env);
 
-  return json({ catalogSha }, 200);
+  return finishCatalogWrite(env, catalogSha);
 }
 
 async function handleRefresh(env: AppEnv, request: Request): Promise<Response> {

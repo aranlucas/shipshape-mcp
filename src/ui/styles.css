@@ -354,6 +354,37 @@ textarea::placeholder {
   color: var(--sounding);
 }
 
+#fix-next {
+  margin-bottom: 1.75rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--rule);
+}
+
+#fix-next h2 {
+  font-size: var(--step-1);
+}
+
+#fix-next ol {
+  list-style: decimal;
+  margin-block: 0.5rem;
+  padding-left: 1.75rem;
+}
+
+#fix-next li {
+  padding-block: 0.15rem;
+}
+
+#fix-next li::marker,
+#fix-next span {
+  color: var(--sounding);
+  font-size: var(--step--1);
+}
+
+#fix-next span {
+  margin-left: 0.4rem;
+  white-space: nowrap;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
