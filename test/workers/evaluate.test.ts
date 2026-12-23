@@ -631,6 +631,29 @@ describe("evaluateRepository", () => {
     ).toBe("fail");
   });
 
+  it("replaces the previous evaluator's cleanup failure once even at the same commit", async () => {
+    const id = "pr-workflow-efficiency";
+    const practice = validPractice(id, "files", [{ type: "pr-workflow-efficiency" }]);
+
+    await seed(catalog([practice]), [
+      {
+        ...storedRow(id),
+        cell: cell("fail", oldCheckedAt, 1),
+        // Persisted by evaluator v1 for the octo/demo fixture.
+        evaluationKey: '[1,42,"main",false,false,false,"TypeScript"]',
+      },
+    ]);
+    mockGitHub({
+      treePaths: [".github/workflows/cleanup.yml"],
+      fileContent:
+        "on: {pull_request: {types: [closed]}}\njobs: {cleanup: {runs-on: ubuntu-latest}}",
+    });
+
+    await expect(evaluateRepository(appEnv, repoName)).resolves.toBe("evaluated");
+    expect((await readResults(appEnv.DB, repoName))[0]?.cell.state).toBe("pass");
+    await expect(evaluateRepository(appEnv, repoName)).resolves.toBe("skipped");
+  });
+
   it.each([null, "older-evaluator"])(
     "recomputes results with an obsolete evaluation key (%s)",
     async (key) => {

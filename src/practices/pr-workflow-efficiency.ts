@@ -13,6 +13,31 @@ import type { RepoSnapshot } from "./snapshot";
 
 const REQUIRED_EVENTS = ["opened", "synchronize", "reopened", "ready_for_review"];
 
+// Unknown GitHub Actions activities need review before recommending new triggers.
+// https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request
+const Activity = z.enum([
+  ...REQUIRED_EVENTS,
+  "assigned",
+  "auto_merge_disabled",
+  "auto_merge_enabled",
+  "closed",
+  "converted_to_draft",
+  "demilestoned",
+  "dequeued",
+  "edited",
+  "enqueued",
+  "labeled",
+  "locked",
+  "milestoned",
+  "review_request_removed",
+  "review_requested",
+  "unassigned",
+  "unlabeled",
+  "unlocked",
+]);
+
+const ActivityTypes = z.array(Activity).min(1);
+
 const WorkflowEvents = z.union([
   z.string().min(1),
   z.array(z.string()).min(1),
@@ -27,22 +52,37 @@ function pullRequestOptions(events: ConfigValue | undefined): ConfigValue | unde
   return ConfigObjectSchema.safeParse(events).data?.pull_request;
 }
 
-function inspectEvents(options: ConfigValue): CheckOutcome[] {
+type EventInspection =
+  | { scope: "closed-only" }
+  | { scope: "unknown"; detail: string }
+  | { scope: "checks"; results: CheckOutcome[] };
+
+function inspectEvents(options: ConfigValue): EventInspection {
   const parsed = options === null ? {} : ConfigObjectSchema.safeParse(options).data;
 
   if (!parsed) {
-    return [
-      { state: "unknown", detail: "The pull_request trigger is not a supported event mapping." },
-    ];
+    return {
+      scope: "unknown",
+      detail: "The pull_request trigger is not a supported event mapping.",
+    };
   }
 
   const types =
     parsed.types === undefined
       ? ["opened", "synchronize", "reopened"]
-      : z.array(z.string()).safeParse(parsed.types).data;
+      : ActivityTypes.safeParse(parsed.types).data;
 
   if (!types) {
-    return [{ state: "unknown", detail: "The pull_request activity types could not be read." }];
+    return {
+      scope: "unknown",
+      detail:
+        "Review the pull_request activity types. The list is malformed or contains an unrecognized activity.",
+    };
+  }
+
+  // Adding lifecycle triggers to close-only cleanup could delete a live preview.
+  if (types.every((type) => type === "closed")) {
+    return { scope: "closed-only" };
   }
 
   const missing = REQUIRED_EVENTS.filter((event) => !types.includes(event));
@@ -64,7 +104,7 @@ function inspectEvents(options: ConfigValue): CheckOutcome[] {
     });
   }
 
-  return results;
+  return { scope: "checks", results };
 }
 
 interface GroupInspection {
@@ -231,6 +271,7 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
   const results: CheckOutcome[] = [];
   const groups = new Map<string, string>();
   const inspected: string[] = [];
+  let hasClosedOnly = false;
 
   for (const path of paths) {
     const file = readYamlObject(snapshot, path, "Workflow could not be read or parsed.");
@@ -259,6 +300,18 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
       continue;
     }
 
+    const events = inspectEvents(options);
+
+    if (events.scope === "closed-only") {
+      hasClosedOnly = true;
+      continue;
+    }
+
+    if (events.scope === "unknown") {
+      results.push({ state: "unknown", path, detail: events.detail });
+      continue;
+    }
+
     inspected.push(path);
     const concurrency = ConfigObjectSchema.safeParse(workflow.concurrency).data;
 
@@ -268,7 +321,7 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
     );
 
     const cancellation = cancellationEnabled(concurrency?.["cancel-in-progress"]);
-    const inspections = [...inspectEvents(options), group.result, ...inspectJobs(workflow)];
+    const inspections = [...events.results, group.result, ...inspectJobs(workflow)];
 
     if (cancellation !== true) {
       inspections.push({
@@ -303,8 +356,10 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
           state: "pass",
           path: inspected[0] ?? null,
           detail: inspected.length
-            ? `All ${inspected.length} pull_request workflows declare cancellation, lifecycle events and job-level draft guards. Static evidence does not prove runtime cancellation.`
-            : "No pull_request workflows found.",
+            ? `Checked ${inspected.length} pull_request workflow${inspected.length === 1 ? "" : "s"} for cancellation, lifecycle events and job-level draft guards. Static evidence does not prove runtime cancellation.`
+            : hasClosedOnly
+              ? "All pull_request triggers run only on closed. No PR checks to assess."
+              : "No pull_request workflows found.",
         })
   );
 }
