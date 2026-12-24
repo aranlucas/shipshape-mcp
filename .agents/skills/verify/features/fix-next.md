@@ -27,5 +27,5 @@ Preconditions: the dashboard passes Doctor. Then run `pw open $UI/`.
 
 ## Gotchas
 
-- `/app` on the Worker (port 5310) sends the browser to the real Auth service. Use port 5200.
+- `/app` on the Worker (`$MCP/app`) sends the browser to the real Auth service. Use `$UI`.
 - playwright-cli prints `### Error` but the next command still runs. Read the output of every step.
