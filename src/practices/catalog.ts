@@ -64,8 +64,9 @@ export function composeCatalog(
   for (const builtIn of builtIns.practices) {
     const override = own.get(builtIn.id);
 
+    // A caller must not be able to mutate the bundle used to validate later reads.
     if (turnedOff.has(builtIn.id)) {
-      disabled.push(builtIn);
+      disabled.push(structuredClone(builtIn));
     } else if (override) {
       practices.push({
         ...override,
@@ -73,7 +74,7 @@ export function composeCatalog(
         matchesBuiltIn: sameDefinition(override, builtIn),
       });
     } else {
-      practices.push({ ...builtIn, origin: "built-in" });
+      practices.push({ ...structuredClone(builtIn), origin: "built-in" });
     }
   }
 
@@ -243,16 +244,18 @@ export async function readStoredCatalog(db: D1Database): Promise<EffectiveCatalo
   // SAFETY: disabled_json is written only by writeCatalog from a string array.
   const disabled = JSON.parse(row.disabled_json) as string[];
 
-  // Validation is derived from the running schema, not the version that loaded the row.
-  // Keep the original YAML and catalog SHA as evidence; never rewrite the catalog here.
-  // Built-ins come from this deploy, so a release that changes them takes effect at once.
-  return composeCatalog({
-    repo: row.repo,
-    sha: row.sha,
-    practices: practices.map((practice) => ({
-      ...practice,
-      parsed: parsePractice(practice.yaml, practice.folder),
-    })),
-    disabled,
-  });
+  const builtIns = bundledBuiltIns();
+  const byId = new Map(builtIns.practices.map((practice) => [practice.id, practice]));
+
+  for (const practice of practices) {
+    const builtIn = byId.get(practice.id);
+
+    // Only this deploy's validation of the same parser inputs can replace a fresh parse.
+    practice.parsed =
+      builtIn && builtIn.folder === practice.folder && builtIn.yaml === practice.yaml
+        ? structuredClone(builtIn.parsed)
+        : parsePractice(practice.yaml, practice.folder);
+  }
+
+  return composeCatalog({ repo: row.repo, sha: row.sha, practices, disabled }, builtIns);
 }

@@ -1,9 +1,11 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppEnv } from "@/env";
+import { BUILT_IN_SOURCES } from "@test/helpers/no-built-in-sources";
+import { bundledBuiltIns } from "@/practices/built-in";
 import { readCatalogRow, writeCatalog } from "@/practices/store";
-import { parsePractice } from "@/practices/schema";
+import * as schema from "@/practices/schema";
 import {
   CatalogUnavailableError,
   loadCatalog,
@@ -198,7 +200,7 @@ describe("practice catalog", () => {
           yaml: "version: 1\nid: broken\nchecks: []\n",
           instructions: null,
           files: {},
-          parsed: parsePractice(validYaml, "husky"),
+          parsed: schema.parsePractice(validYaml, "husky"),
         },
       ],
     };
@@ -288,4 +290,110 @@ describe("practice catalog", () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+describe("stored catalog validation against the current bundle", () => {
+  const path = "practices/husky/practice.yml";
+  const saved = {
+    id: "husky",
+    folder: "husky",
+    yaml: validYaml,
+    instructions: null,
+    files: {},
+    parsed: schema.parsePractice(validYaml.replace("Husky", "Stale validation"), "husky"),
+  };
+  const layer = { repo: "octo/practices", sha, practices: [saved] };
+  const loadedAt = "2026-10-01T12:00:00.000Z";
+
+  beforeEach(() => {
+    BUILT_IN_SOURCES[path] = validYaml;
+    bundledBuiltIns();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete BUILT_IN_SOURCES[path];
+    bundledBuiltIns();
+  });
+
+  it("reuses validation alone for matching YAML and isolates the result of each read", async () => {
+    const files = { "files/hook": "local" };
+    const override = { ...saved, instructions: "Local instructions", files };
+    await writeCatalog(env.DB, { ...layer, practices: [override] }, loadedAt);
+    const parse = vi.spyOn(schema, "parsePractice");
+    const first = (await readStoredCatalog(env.DB))?.practices[0];
+
+    assert(first?.parsed.ok);
+    first.parsed.practice.checks.length = 0;
+    first.files["files/hook"] = "changed";
+
+    expect((await readStoredCatalog(env.DB))?.practices[0]).toMatchObject({
+      origin: "override",
+      matchesBuiltIn: false,
+      instructions: "Local instructions",
+      files,
+      parsed: { ok: true, practice: { title: "Husky", checks: [{ type: "file-exists" }] } },
+    });
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { input: "id", change: { id: "copy" }, valid: true },
+    { input: "folder", change: { folder: "moved" }, valid: false },
+    { input: "YAML whitespace", change: { yaml: validYaml + "\n" }, valid: true },
+    { input: "YAML syntax", change: { yaml: "checks: [" }, valid: false },
+  ])("revalidates the stored source after a change to $input", async ({ change, valid }) => {
+    const practice = { ...saved, ...change };
+    await writeCatalog(env.DB, { ...layer, practices: [practice] }, loadedAt);
+    const parse = vi.spyOn(schema, "parsePractice");
+    const catalog = await readStoredCatalog(env.DB);
+
+    expect(parse.mock.calls).toEqual([[practice.yaml, practice.folder]]);
+    expect(catalog?.practices.find((item) => item.id === practice.id)?.parsed.ok).toBe(valid);
+  });
+
+  it("preserves validation errors when a new bundle matches the unchanged row", async () => {
+    const yaml = validYaml.replace("id: husky", "id: other");
+    await writeCatalog(env.DB, { ...layer, practices: [{ ...saved, yaml }] }, loadedAt);
+    const before = await readStoredCatalog(env.DB);
+    const parse = vi.spyOn(schema, "parsePractice");
+
+    BUILT_IN_SOURCES[path] = yaml;
+    const after = await readStoredCatalog(env.DB);
+
+    expect(after?.sha).not.toBe(before?.sha);
+    expect(after?.practices[0]).toMatchObject({
+      matchesBuiltIn: true,
+      parsed: { ok: false, id: "other", issues: [{ path: "id" }] },
+    });
+    // Only the new bundle needs parsing.
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])(
+    "isolates built-ins across different repositories (disabled = %s)",
+    async (disabled) => {
+      const builtInOnly = { ...layer, practices: [], disabled: disabled ? ["husky"] : [] };
+      await writeCatalog(env.DB, builtInOnly, loadedAt);
+      const first = await readStoredCatalog(env.DB);
+      const entry = (disabled ? first?.disabled : first?.practices)?.[0];
+
+      assert(entry?.parsed.ok);
+      entry.parsed.practice.title = "Changed by a caller";
+      entry.files["files/extra"] = "changed";
+
+      await writeCatalog(env.DB, { ...layer, repo: "octo/other" }, loadedAt);
+      expect(await readStoredCatalog(env.DB)).toMatchObject({
+        repo: "octo/other",
+        commit: sha,
+        practices: [
+          {
+            origin: "override",
+            matchesBuiltIn: true,
+            parsed: { ok: true, practice: { title: "Husky" } },
+          },
+        ],
+      });
+    },
+  );
 });
