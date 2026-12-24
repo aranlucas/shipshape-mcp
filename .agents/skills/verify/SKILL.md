@@ -11,27 +11,30 @@ Run everything from the repository root in one zsh shell, after `pnpm install`.
 
 ## Launch
 
+Each run has its own state folder, portless proxy, names and token audience, so two runs can share a machine. Give each its own checkout: the dashboard's Vite cache is in `node_modules`. Set all four `PORTLESS_*` variables, or this uses the proxy of the person whose machine it is.
+
 ```sh
-EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; STATE=.cloudflare/verify; MCP=http://127.0.0.1:5310; UI=http://127.0.0.1:5200/app
-export MCP_STORAGE_DIR=$EVIDENCE/inspector
+RUN=$(mktemp -d); EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; mkdir -p $EVIDENCE; echo "evidence: $EVIDENCE"
+export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0 VERIFY_STATE=$RUN/state MCP_STORAGE_DIR=$EVIDENCE/inspector
+export PORTLESS_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
 DB=$(node -p "require('./package.json').config.d1DatabaseId")
-ports() { lsof -nP -iTCP:5310,5200 -sTCP:LISTEN; }
-worker() { exec node_modules/.bin/vite -c e2e/verify/vite.config.ts; }
-dashboard() { exec node_modules/.bin/vite --config vite.ui.config.ts --host 127.0.0.1; }
-up() { curl -sf -m 5 -o /dev/null --retry 40 --retry-delay 1 --retry-connrefused $1; }
+portless() { node_modules/.bin/portless "$@"; }
+MCP=$(portless get verify.shipshape-mcp --no-worktree); UI=$(portless get ui.verify.shipshape-mcp --no-worktree)/app
+worker() { exec node_modules/.bin/portless run --no-worktree --name verify.shipshape-mcp vite -c e2e/verify/vite.config.ts; }
+dashboard() { exec node_modules/.bin/portless run --no-worktree --name ui.verify.shipshape-mcp vite --config vite.ui.config.ts; }
+up() { curl -sf -m 20 -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors $1; }
 launch() {
-  ports && { echo "STOP: port in use"; return 1; }
-  rm -rf $STATE
   pnpm exec cf workers types &&
-    pnpm exec cf d1 migrations apply $DB --local --persist-to $STATE --dir migrations < /dev/null || return 1
-  worker > $EVIDENCE/worker.log 2>&1 & WORKER_PID=$!
-  dashboard > $EVIDENCE/dashboard.log 2>&1 & DASH_PID=$!
-  up $MCP/ && up $UI/ && AUTH="Authorization: Bearer $(cat $STATE/owner-token)"
+    pnpm exec cf d1 migrations apply $DB --local --persist-to $VERIFY_STATE --dir migrations < /dev/null || return 1
+  worker > $EVIDENCE/worker.log 2>&1 < /dev/null & WORKER_PID=$!
+  up $MCP/ && AUTH="Authorization: Bearer $(cat $VERIFY_STATE/owner-token)" || return 1
+  dashboard > $EVIDENCE/dashboard.log 2>&1 < /dev/null & DASH_PID=$!
+  up $UI/
 }
 launch; echo "launch $?"
 ```
 
-`launch 0` means both servers answer. If not, read the logs in `$EVIDENCE` and stop. Two runs cannot share a machine: the ports are fixed. Never stop a process you did not start.
+`launch 0` means both servers answer. If not, read the logs in `$EVIDENCE`, clean up and stop. The first server starts the proxy, so the second one waits for it.
 
 ## Helpers
 
@@ -47,13 +50,18 @@ see() { pw --raw run-code "async page => { await page.$1.first().waitFor({ timeo
 ## Doctor
 
 ```sh
-for p in "5310 $WORKER_PID" "5200 $DASH_PID"; do set -- ${=p}; [ "$(lsof -nP -tiTCP:$1 -sTCP:LISTEN)" = "$2" ] && echo "$1 ours"; done
-lsof -a -p $WORKER_PID -d cwd -Fn | grep -qxF "n$(pwd -P)" && echo "this checkout"
-sql "SELECT 'tables ' || count(*) FROM sqlite_master WHERE type = 'table' AND name = 'evaluation_jobs'"
-inspect --header "$AUTH" --method tools/list | jq -r '.result.tools[].name'
+route() { portless list --json | jq -e --arg h $1.localhost --argjson p $2 'any(.routes[]; .hostname == $h and .pid == $p)' > /dev/null && echo "$1 ours" || echo "FAIL: route $1"; }
+doctor() {
+  portless doctor > $EVIDENCE/portless.txt && echo "proxy ours" || echo "FAIL: proxy, read $EVIDENCE/portless.txt"
+  route verify.shipshape-mcp $WORKER_PID; route ui.verify.shipshape-mcp $DASH_PID
+  lsof -a -p $WORKER_PID -d cwd -Fn | grep -qxF "n$(pwd -P)" && echo "this checkout" || echo "FAIL: another checkout"
+  sql "SELECT 'tables ' || count(*) FROM sqlite_master WHERE type = 'table' AND name = 'evaluation_jobs'"
+  inspect --header "$AUTH" --method tools/list | jq -r '.result.tools[].name'
+}
+doctor
 ```
 
-Expect `5310 ours`, `5200 ours`, `this checkout`, `["tables 1"]` and four tool names. Anything else: do not drive this instance. The tokens last an hour; relaunch for new ones.
+Expect `proxy ours`, two names that are `ours`, `this checkout`, `["tables 1"]` and four tool names. Anything else: do not drive this instance. If the proxy fails, another process has the port: clean up and launch again. Vite serves both apps from the working tree, so no build can be out of date. The tokens last an hour; relaunch for new ones.
 
 ## Drive
 
@@ -67,9 +75,11 @@ Everything goes in `$EVIDENCE`, outside the repository. Keep the logs, each save
 
 ```sh
 pw close
-kill $WORKER_PID $DASH_PID; wait $WORKER_PID $DASH_PID
-rm -rf $STATE
-ports || echo "ports free"
+kill $DASH_PID; wait $DASH_PID   # one at a time: servers that stop together can leave a route entry behind
+kill $WORKER_PID; wait $WORKER_PID
+portless list --json   # expect no routes
+portless proxy stop
+rm -rf "${RUN:?}"
 ls -d $EVIDENCE && git status --short
 ```
 
@@ -77,4 +87,4 @@ Keep `$EVIDENCE`. The checkout must show only your own changes.
 
 ## Report
 
-Give each command, its result and the evidence path. State that GitHub and Auth were stubbed and the dashboard used fixtures. Not covered: real sign-in, catalog writes, `portless`, and the deployed Worker. Saving a practice on the deployed dashboard commits to `aranlucas/practices` and needs the user's go-ahead.
+Give each command, its result and the evidence path. State that GitHub and Auth were stubbed and the dashboard used fixtures. Not covered: real sign-in, catalog writes and the deployed Worker. Saving a practice on the deployed dashboard commits to `aranlucas/practices` and needs the user's go-ahead.

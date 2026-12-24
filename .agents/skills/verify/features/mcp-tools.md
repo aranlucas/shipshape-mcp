@@ -20,7 +20,7 @@ Preconditions: `practice-evaluation.md` has run, so D1 holds results. `call() { 
 | User action | Command | Observable result |
 | --- | --- | --- |
 | Connect without signing in | `inspect --method tools/list; echo $?` | `auth_required`, exit 3 |
-| Connect as another user | `inspect --header "Authorization: Bearer $(cat $STATE/stranger-token)" --method tools/list; echo $?` | `Forbidden`, exit 3 |
+| Connect as another user | `inspect --header "Authorization: Bearer $(cat $VERIFY_STATE/stranger-token)" --method tools/list; echo $?` | `Forbidden`, exit 3 |
 | List the tools | `inspect --header "$AUTH" --method tools/list --strict > $EVIDENCE/tools.json; echo $?` | exit 0 |
 | Ask what to fix | `call maintenance_priorities --tool-arg limit=1 \| jq -r '.result.structuredContent.actions[].practice.id'` | `squash-only-merges` |
 | Look at one repository | `call repo_practices --tool-arg owner=octo repo=demo > $EVIDENCE/demo.json; jq -r '.result.structuredContent.practices[] \| "\(.result.state) \(.practice.id)"' $EVIDENCE/demo.json` | includes `fail pinned-actions` and `unknown allow-auto-merge` |

@@ -41,15 +41,18 @@ describe("browser OAuth callback origin", () => {
     },
   );
 
-  it.each(["http://localhost:5173", "http://127.0.0.1:5173"])(
-    "supports the local development origin %s",
-    (origin) => {
-      expect(callbackUrl(request, environment(origin)).href).toBe(`${origin}/callback/web`);
-    },
-  );
+  it.each([
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://shipshape-mcp.localhost:4000",
+  ])("supports the local development origin %s", (origin) => {
+    expect(callbackUrl(request, environment(origin)).href).toBe(`${origin}/callback/web`);
+  });
 
   it.each([
     "http://remote.example",
+    "http://localhost.remote.example",
+    "http://notlocalhost",
     "https://user:password@shipshape.example",
     "https://shipshape.example/path",
     "https://shipshape.example?origin=attacker",

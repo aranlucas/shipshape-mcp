@@ -26,7 +26,9 @@ export function callbackUrl(request: Request, env: OAuthEnv, path: string = CALL
     (origin.protocol !== "https:" &&
       !(
         origin.protocol === "http:" &&
-        (origin.hostname === "localhost" || origin.hostname === "127.0.0.1")
+        (origin.hostname === "localhost" ||
+          origin.hostname.endsWith(".localhost") ||
+          origin.hostname === "127.0.0.1")
       ))
   ) {
     throw new Error("Invalid public origin configuration");
