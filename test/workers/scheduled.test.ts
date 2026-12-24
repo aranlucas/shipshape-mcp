@@ -1,8 +1,14 @@
-import { env } from "cloudflare:test";
+import {
+  createExecutionContext,
+  createScheduledController,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { queueSendResponse } from "@test/helpers/queue";
 import { snapshotRepository } from "@test/helpers/snapshot";
 import type { AppEnv } from "@/env";
+import worker from "@/index";
 import * as inventory from "@/inventory/sync";
 import { logger } from "@/logger";
 import * as catalog from "@/practices/catalog";
@@ -54,6 +60,19 @@ describe("daily evaluation sweep", () => {
     expect(sendBatch.mock.calls.flatMap(([batch]) => [...batch])).toMatchObject([
       { body: { repo: snapshotRepository.fullName, reason: "sweep" } },
     ]);
+  });
+
+  it.each([
+    { cron: "0 13 * * *", sweeps: 1 },
+    { cron: "* * * * *", sweeps: 0 },
+  ])("runs $sweeps sweeps for the $cron trigger", async ({ cron, sweeps }) => {
+    await writeCatalog(env.DB, stored, "2026-10-01T00:00:00Z");
+    const ctx = createExecutionContext();
+
+    worker.scheduled(createScheduledController({ cron }), appEnv, ctx);
+    await waitOnExecutionContext(ctx);
+
+    expect(inventory.syncInventory).toHaveBeenCalledTimes(sweeps);
   });
 
   it.each(["missing", "unversioned", "different"])(

@@ -1,6 +1,6 @@
 // Runs the Worker locally with fake credentials. It writes access tokens for the owner and for a
 // stranger to .cloudflare/verify; worker.ts serves the matching key and a GitHub fixture.
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
@@ -30,13 +30,6 @@ export default defineConfig(async () => {
   return {
     server: { host: "127.0.0.1", port: 5310, strictPort: true },
     plugins: [
-      {
-        // @cloudflare/vite-plugin 2.2.3 denies dev access to every import of cloudflare.config.ts,
-        // including this file the Worker needs, so `pnpm dev` fails on it too.
-        name: "load-config-import",
-        load: (id: string) =>
-          id.endsWith("/src/deployment-settings.ts") ? readFile(id, "utf8") : null,
-      },
       cloudflare({
         persistState: { path: state },
         types: { generate: false },
