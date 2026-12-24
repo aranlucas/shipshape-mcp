@@ -422,11 +422,20 @@ export async function readResults(db: D1Database, repo?: string): Promise<Stored
 }
 
 /** Overview/counts never transfer or parse detailed check evidence. */
-export async function readResultSummaries(db: D1Database): Promise<StoredResultSummary[]> {
-  const { results } = await db
-    .prepare(`SELECT repo_full_name, practice_id, state, failing,
-    unknown, catalog_sha, checked_at, retrying FROM results ORDER BY repo_full_name, practice_id`)
-    .all<ResultSummaryRow>();
+export async function readResultSummaries(
+  db: D1Database,
+  practiceId?: string,
+): Promise<StoredResultSummary[]> {
+  const columns = `repo_full_name, practice_id, state, failing,
+    unknown, catalog_sha, checked_at, retrying`;
+
+  const statement = practiceId
+    ? db
+        .prepare(`SELECT ${columns} FROM results WHERE practice_id = ? ORDER BY repo_full_name`)
+        .bind(practiceId)
+    : db.prepare(`SELECT ${columns} FROM results ORDER BY repo_full_name, practice_id`);
+
+  const { results } = await statement.all<ResultSummaryRow>();
 
   return results.map((row) => ({
     repo: row.repo_full_name,

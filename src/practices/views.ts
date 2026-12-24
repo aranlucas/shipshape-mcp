@@ -181,9 +181,15 @@ export async function buildPracticeDetail(
 
   const [repos, results, withException] = await Promise.all([
     listRepositories(env.DB),
-    readResultSummaries(env.DB),
+    readResultSummaries(env.DB, practiceId),
     readExceptions(env.DB, catalog),
   ]);
+
+  const cells = new Map(
+    results
+      .filter((result) => result.catalogSha === catalog?.sha)
+      .map((result) => [result.repo, result.cell]),
+  );
 
   const counts: PracticeDetailResponse["counts"] = {
     pass: 0,
@@ -196,17 +202,10 @@ export async function buildPracticeDetail(
   const exceptions: PracticeDetailResponse["exceptions"] = [];
 
   for (const repo of repos) {
-    const result = results.find(
-      (candidate) =>
-        candidate.repo === repo.fullName &&
-        candidate.practiceId === practiceId &&
-        candidate.catalogSha === catalog?.sha,
-    );
-
     const { state, exception } = withException(
       repo.fullName,
       practiceId,
-      result?.cell ?? defaultCell(),
+      cells.get(repo.fullName) ?? defaultCell(),
     );
 
     counts[state] += 1;
