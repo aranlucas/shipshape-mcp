@@ -41,8 +41,12 @@ run `pnpm exec e2e-web install chromium --with-deps`.
 For dashboard work without credentials, run `pnpm ui:dev` and open
 `http://localhost:5200/app/`. It uses fixture data.
 
-For the full Worker, copy `.dev.vars.example` to `.dev.vars` and fill it in, then run
-`pnpm ui:build` and `pnpm dev`. The local D1 database starts empty: apply
+For the full Worker, run `pnpm ui:build` and `pnpm dev`. `pnpm dev` checks
+[.env.schema](.env.schema) with [Varlock](https://varlock.dev) and reads the secrets from
+the `/shipshape-mcp` folder (`dev` environment) of our Infisical, using a login in the macOS
+Keychain (service `infisical-personal-dev`). Without that login, set `NO_INFISICAL=true`
+and copy `.dev.vars.example` to `.dev.vars` and fill it in; a `.dev.vars` file takes
+precedence over Infisical. The local D1 database starts empty: apply
 `migrations/*.sql` through the local explorer API the dev server prints. Sign-in needs a
 development Auth instance that declares your local `/mcp` resource and `/callback/web`
 redirect.
