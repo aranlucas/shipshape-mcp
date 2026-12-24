@@ -457,6 +457,25 @@ describe("website companion", () => {
     },
   );
 
+  it("serves the sign-out form under a policy that keeps its Origin header", async () => {
+    const { env, kv } = environment();
+
+    const secret = await createSession(kv, {
+      login: "aranlucas",
+      userId: 1001,
+      subject: "auth-user-1",
+    });
+
+    const page = await webHandler(
+      new Request(`${ORIGIN}/app`, { headers: { Cookie: `__Host-shipshape-session=${secret}` } }),
+      env,
+    );
+
+    expect(page.status).toBe(200);
+    // Browsers replace a form post's Origin with "null" under "no-referrer".
+    expect(page.headers.get("Referrer-Policy")).toBe("same-origin");
+  });
+
   it("keeps sign-out same-origin protected and deletes the local session on success", async () => {
     const { env, kv } = environment();
 
