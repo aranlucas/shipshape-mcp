@@ -1,90 +1,80 @@
 ---
 name: verify
-description: Verify shipshape-mcp by running the Worker locally, sending it signed GitHub webhooks and reading the evaluated practices through its MCP tools, then driving the dashboard on fixtures. Use before shipping a change to practices, evaluation, webhooks, queues, MCP tools, auth or the dashboard; skip for docs-only or test-only changes.
+description: Verify shipshape-mcp by running the Worker locally, sending it signed GitHub webhooks and reading the evaluated practices through its MCP tools, then driving the dashboard on fixtures. Use before shipping a change to practices, evaluation, webhooks, queues, cron, MCP tools, auth or the dashboard; skip for docs-only or test-only changes.
 ---
 
 # Verify shipshape-mcp
 
-`pnpm check` covers the suites. This drives the whole pipeline: webhook, queue, evaluation, D1, MCP. `e2e/verify/` supplies fake credentials and stubs GitHub (one repository, `octo/demo`) and Auth's signing key. Run everything from the repository root in one shell.
+`pnpm check` covers the suites. This drives the whole pipeline: webhook, queue, evaluation, D1, MCP. `e2e/verify/` supplies fake credentials and stubs GitHub (one repository, `octo/demo`) and Auth's signing key. Nothing here reaches a real account.
+
+Run everything from the repository root in one zsh shell, after `pnpm install`.
 
 ## Launch
 
-Ports 5310 and 5200 must be free; two runs cannot share them.
-
 ```sh
-OUT=$(mktemp -d); STATE=.cloudflare/verify; rm -rf $STATE
-pnpm exec cf workers types
-pnpm exec cf d1 migrations apply $(node -p "require('./package.json').config.d1DatabaseId") --local --persist-to $STATE --dir migrations
-pnpm exec vite -c e2e/verify/vite.config.ts > $OUT/vite.log 2>&1 & VITE=$!
-curl -s --retry 40 --retry-delay 1 --retry-connrefused http://127.0.0.1:5310/.well-known/oauth-protected-resource/mcp
-AUTH="Authorization: Bearer $(cat $STATE/owner-token)"
-inspect() { npx -y @modelcontextprotocol/inspector@2.20.0 --cli --server-url http://127.0.0.1:5310/mcp --stored-auth-only --format json "$@"; }
-hook() { curl -s -o /dev/null -w '%{http_code}\n' -H "X-GitHub-Event: $1" -H "X-GitHub-Delivery: $2" -H "X-Hub-Signature-256: sha256=$(printf %s "$3" | openssl dgst -sha256 -hmac "${4:-verify-only-webhook-secret}" -r | cut -d' ' -f1)" --data-binary "$3" http://127.0.0.1:5310/github/webhook; }
-evaluated() { grep -c 'QUEUE shipshape-evaluations 1/1' $OUT/vite.log; }
-evaluations() { for _ in {1..60}; do [ "$(evaluated)" -ge $1 ] && return; sleep 1; done; return 1; }
+EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; STATE=.cloudflare/verify; MCP=http://127.0.0.1:5310; UI=http://127.0.0.1:5200/app
+export MCP_STORAGE_DIR=$EVIDENCE/inspector
+DB=$(node -p "require('./package.json').config.d1DatabaseId")
+ports() { lsof -nP -iTCP:5310 -iTCP:5200 -sTCP:LISTEN; }
+worker() { exec node_modules/.bin/vite -c e2e/verify/vite.config.ts; }
+dashboard() { exec node_modules/.bin/vite --config vite.ui.config.ts --host 127.0.0.1; }
+up() { curl -sf -m 5 -o /dev/null --retry 40 --retry-delay 1 --retry-connrefused $1; }
+launch() {
+  ports && { echo "STOP: port in use"; return 1; }
+  rm -rf $STATE
+  pnpm exec cf workers types &&
+    pnpm exec cf d1 migrations apply $DB --local --persist-to $STATE --dir migrations < /dev/null || return 1
+  worker > $EVIDENCE/worker.log 2>&1 & WORKER_PID=$!
+  dashboard > $EVIDENCE/dashboard.log 2>&1 & DASH_PID=$!
+  up $MCP/ && up $UI/ && AUTH="Authorization: Bearer $(cat $STATE/owner-token)"
+}
+launch; echo "launch $?"
 ```
 
-Ready when the metadata names `http://127.0.0.1:5310/mcp`. Each start signs new tokens, valid for an hour.
+`launch 0` means both servers answer. If not, read the logs in `$EVIDENCE` and stop. Two runs cannot share a machine: the ports are fixed. Never stop a process you did not start.
 
-## Drive the pipeline
-
-```sh
-INSTALL='{"installation":{"id":1,"account":{"id":6351530}}}'
-hook installation d0 "$INSTALL" wrong-secret
-hook installation d1 "$INSTALL"
-evaluations 2
-inspect --method tools/list
-inspect --header "Authorization: Bearer $(cat $STATE/stranger-token)" --method tools/list
-inspect --header "$AUTH" --method tools/list --strict
-inspect --header "$AUTH" --method tools/call --tool-name maintenance_priorities --tool-arg limit=1
-inspect --header "$AUTH" --method tools/call --tool-name repo_practices --tool-arg owner=octo repo=demo > $OUT/demo.json
-jq -r '.result.structuredContent.practices[] | "\(.result.state) \(.practice.id)"' $OUT/demo.json
-inspect --header "$AUTH" --method tools/call --tool-name repo_practices --tool-arg owner=octo repo=nope
-inspect --header "$AUTH" --method tools/call --tool-name maintenance_priorities --tool-arg limit=0
-```
-
-Expect 401 then 202; `evaluations` returning 0 within a minute (a timeout means the queue failed, see `$OUT/vite.log`); exit **3** without a token, and again with `Forbidden` for the stranger; exit **0** for the listing. `squash-only-merges` ranks first with `allow_merge_commit` as evidence. `octo/demo` fails `pinned-actions` and is `unknown` for `allow-auto-merge`, because the stub withholds that setting: evidence GitHub does not give must never read as `pass`. The last two calls exit **5**.
-
-To test a practice you changed, edit `files` or `repository` in `e2e/verify/worker.ts` so one run passes and the next fails, then send a push with a new delivery ID.
-
-Then try to break ingestion. All three return 202 and none may evaluate anything, so the two counts must match: a repeated delivery, a push to another branch, and an account outside the allowlist. The last push must evaluate.
+## Helpers
 
 ```sh
-sleep 5; BEFORE=$(evaluated)
-push() { printf '{"ref":"%s","repository":{"full_name":"octo/demo","default_branch":"main","owner":{"id":%s}},"installation":{"id":1}}' $1 $2; }
-hook installation d1 "$INSTALL"
-hook push d2 "$(push refs/heads/topic 6351530)"
-hook push d3 "$(push refs/heads/main 999)"
-sleep 5; echo "$BEFORE $(evaluated)"
-hook push d4 "$(push refs/heads/main 6351530)"
-evaluations $((BEFORE + 1))
+inspect() { npx -y @modelcontextprotocol/inspector@2.20.0 --cli --server-url $MCP/mcp --stored-auth-only --format json "$@"; }
+sql() { jq -n --arg sql "$1" '{sql:$sql}' | curl -s $MCP/cdn-cgi/local/explorer/api/d1/database/$DB/raw -H 'Content-Type: application/json' --data @- | jq -c '.result[0].results.rows[]'; }
+pw() { (cd $EVIDENCE && npx -y @playwright/cli@0.1.27 -s=shipshape-$WORKER_PID "$@"); }
+see() { pw --raw run-code "async page => { await page.$1.first().waitFor({ timeout: 10000 }); return 'visible'; }"; }
 ```
 
-## Drive the dashboard
+`sql` reads the local D1 database. `see` waits for a Playwright locator; the dashboard loads its data after the page, so wait before you act.
 
-The Worker's own `/app` sends the browser to the real Auth service, so drive the fixture server instead.
+## Doctor
 
 ```sh
-pnpm ui:dev --host 127.0.0.1 > $OUT/ui.log 2>&1 & UI=$!
-curl -s -o /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:5200/app/
-pw() { (cd $OUT && npx -y @playwright/cli@latest -s=shipshape "$@"); }
-pw open http://127.0.0.1:5200/app/
-pw click "#fix-next li:first-child a"
-pw eval "location.pathname + ' ' + document.querySelector('h1').textContent"
-pw screenshot --filename=practice.png
-pw goto http://127.0.0.1:5200/app/practices/no-such-practice
-pw find "Practice not found"
-pw console
+for p in "5310 $WORKER_PID" "5200 $DASH_PID"; do set -- ${=p}; [ "$(lsof -nP -tiTCP:$1 -sTCP:LISTEN)" = "$2" ] && echo "$1 ours"; done
+lsof -a -p $WORKER_PID -d cwd -Fn | grep -qxF "n$(pwd -P)" && echo "this checkout"
+sql "SELECT 'tables ' || count(*) FROM sqlite_master WHERE type = 'table' AND name = 'evaluation_jobs'"
+inspect --header "$AUTH" --method tools/list | jq -r '.result.tools[].name'
 ```
 
-Look at `$OUT/practice.png`. For editor changes, use `/app/practices/new`: save invalid YAML, reload an unsaved draft, delete a practice.
+Expect `5310 ours`, `5200 ours`, `this checkout`, `["tables 1"]` and four tool names. Anything else: do not drive this instance. The tokens last an hour; relaunch for new ones.
+
+## Drive
+
+[features/README.md](features/README.md) lists each feature. Run the ones your change touches, and `practice-evaluation.md` first if you need results to read. Run all of them for a change to the Worker entry point, auth, D1 or `cloudflare.config.ts`.
+
+## Evidence
+
+Everything goes in `$EVIDENCE`, outside the repository. Keep the logs, each saved JSON response and each screenshot, and open the screenshots. Pair every action with the row, response or page it changed.
 
 ## Clean up
 
 ```sh
-pw close; kill $VITE $UI; rm -rf $STATE
+pw close
+kill $WORKER_PID $DASH_PID; wait $WORKER_PID $DASH_PID
+rm -rf $STATE
+ports || echo "ports free"
+ls -d $EVIDENCE && git status --short
 ```
+
+Keep `$EVIDENCE`. The checkout must show only your own changes.
 
 ## Report
 
-Give each command, its exit code and the output that proves the change. If launch failed, quote `$OUT/vite.log`. State that GitHub and Auth were stubbed and the dashboard used fixtures; dashboard sign-in, catalog writes and the deployed Worker stay unverified. Saving a practice on the deployed dashboard commits to `aranlucas/practices` and needs the user's go-ahead.
+Give each command, its result and the evidence path. State that GitHub and Auth were stubbed and the dashboard used fixtures. Not covered: real sign-in, catalog writes, `portless`, and the deployed Worker. Saving a practice on the deployed dashboard commits to `aranlucas/practices` and needs the user's go-ahead.
