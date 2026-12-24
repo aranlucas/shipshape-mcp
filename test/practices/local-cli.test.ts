@@ -28,23 +28,31 @@ describe("Portless local development", () => {
     "pnpm exec portless run astro dev",
     "bun x portless run cf dev",
     "exec portless run next dev --port 3000",
+    "varlock run -- portless run vite",
+    "varlock run --inject vars -- portless run vite",
+    "pnpm exec varlock run --inject vars -- portless run cf dev",
   ])("accepts a default server with a local dependency: %s", (dev) => {
     expect(evaluate("portless-dev", { scripts: { dev }, devDependencies: portless }).state).toBe(
       "pass",
     );
   });
 
-  it.each(["next dev", "vite", "pnpm exec vite", "astro dev", "cf dev", "wrangler dev"])(
-    "fails a default web server bypassing Portless: %s",
-    (dev) => {
-      expect(
-        evaluate("portless-dev", {
-          scripts: { dev, "dev:portless": "portless run next dev" },
-          devDependencies: portless,
-        }).state,
-      ).toBe("fail");
-    },
-  );
+  it.each([
+    "next dev",
+    "vite",
+    "pnpm exec vite",
+    "astro dev",
+    "cf dev",
+    "wrangler dev",
+    "varlock run --inject vars -- vite",
+  ])("fails a default web server bypassing Portless: %s", (dev) => {
+    expect(
+      evaluate("portless-dev", {
+        scripts: { dev, "dev:portless": "portless run next dev" },
+        devDependencies: portless,
+      }).state,
+    ).toBe("fail");
+  });
 
   it("requires a local dev dependency rather than a global or production install", () => {
     expect(evaluate("portless-dev", { scripts: { dev: "portless run vite" } }).state).toBe("fail");

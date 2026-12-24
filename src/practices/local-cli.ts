@@ -17,6 +17,11 @@ type LocalCliCheck = Extract<Check, { type: "portless-dev" }>;
 
 type Invocation = "portless" | "web" | "unknown";
 
+// Varlock only injects environment variables, so `varlock run --inject vars -- <command>` runs
+// <command> unchanged.
+const ENV_WRAPPER =
+  /^(?:(?:pnpm|yarn) exec |npm exec -- |bun x )?varlock run (?:--?[\w-]+(?: [\w.:=-]+)? )*?-- /u;
+
 const LOCAL_RUNNER = /^(?:(?:pnpm|yarn) exec |npm exec -- |bun x )/u;
 
 /** Resolve only simple aliases and commands; repository scripts are never executed. */
@@ -28,7 +33,8 @@ function devInvocation(
   const command = source
     .trim()
     .replaceAll(/[ \t]+/gu, " ")
-    .replace(/^exec /u, "");
+    .replace(/^exec /u, "")
+    .replace(ENV_WRAPPER, "");
 
   if (!command || !/^[\w@./:= -]+$/u.test(command)) {
     return "unknown";
