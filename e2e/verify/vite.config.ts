@@ -1,15 +1,18 @@
 // Runs the Worker locally with fake credentials. It writes access tokens for the owner and for a
-// stranger to .cloudflare/verify; worker.ts serves the matching key and a GitHub fixture.
+// stranger to VERIFY_STATE; worker.ts serves the matching key and a GitHub fixture.
+// Portless picks the port and sets PORTLESS_URL, the public origin and token audience.
 import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
+import { z } from "zod";
 import { TEST_PRIVATE_KEY_PEM } from "../../test/helpers/app-key.ts";
 import { authTokenFixture } from "../../test/helpers/auth-token.ts";
 
-const origin = "http://127.0.0.1:5310";
-
-const state = fileURLToPath(new URL("../../.cloudflare/verify", import.meta.url));
+const { PORTLESS_URL: origin, VERIFY_STATE: state } = z
+  .object({ PORTLESS_URL: z.url(), VERIFY_STATE: z.string().min(1) })
+  .parse(process.env);
 
 export default defineConfig(async () => {
   const auth = await authTokenFixture();
@@ -28,10 +31,13 @@ export default defineConfig(async () => {
   };
 
   return {
-    server: { host: "127.0.0.1", port: 5310, strictPort: true },
+    // Vite allows one dev server per cache folder.
+    cacheDir: join(state, "vite"),
     plugins: [
       cloudflare({
         persistState: { path: state },
+        // Servers that start together race for the default inspector port.
+        inspectorPort: false,
         types: { generate: false },
         config: (loaded) => ({
           ...loaded,
