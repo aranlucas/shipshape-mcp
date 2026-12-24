@@ -11,11 +11,12 @@ Run everything from the repository root in one zsh shell, after `pnpm install`.
 
 ## Launch
 
-Each run has its own state folder, portless proxy, names and token audience, so two runs can share a machine. Give each its own checkout: the dashboard's Vite cache is in `node_modules`. Set all four `PORTLESS_*` variables, or this uses the proxy of the person whose machine it is.
+Each run has its own state folder, portless proxy, names, token audience and Worker registry, so two runs can share a machine. Give each its own checkout: the dashboard's Vite cache is in `node_modules`. Set all four `PORTLESS_*` variables, or this uses the proxy of the person whose machine it is. Set the registry too: the cron step finds the Worker by name, and in the shared registry that can be another run or a `pnpm dev` server with real credentials.
 
 ```sh
 RUN=$(mktemp -d); EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; mkdir -p $EVIDENCE; echo "evidence: $EVIDENCE"
 export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0 VERIFY_STATE=$RUN/state MCP_STORAGE_DIR=$EVIDENCE/inspector
+export CLOUDFLARE_DEV_REGISTRY_PATH=$RUN/registry
 export PORTLESS_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
 DB=$(node -p "require('./package.json').config.d1DatabaseId")
 portless() { node_modules/.bin/portless "$@"; }
