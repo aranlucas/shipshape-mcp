@@ -258,9 +258,7 @@ export function Overview({ overview, login, repo, onRefresh, refreshing }: Overv
           their first checks.
         </p>
         <p>
-          <a href="https://github.com/aranlucas/shipshape-mcp/blob/main/docs/setup.md">
-            Read the setup guide
-          </a>
+          <a href="https://github.com/aranlucas/shipshape-mcp#setup">Read the setup guide</a>
         </p>
       </section>
     );

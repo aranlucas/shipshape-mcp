@@ -16,42 +16,17 @@ codex mcp add shipshape \
   --oauth-client-registration auto
 ```
 
-The MCP tools are `maintenance_priorities`, `practices_overview`, `repo_practices`,
-and `practice_detail`. `maintenance_priorities` (also `GET /app/api/priorities`)
-groups failing results by practice and ranks them by how many active repositories
-fail. It includes the failing checks as evidence and lists unknown results and
-[accepted failures](#accepted-failures) separately.
-The [dashboard](https://shipshape-mcp.aranlucas.workers.dev/app) and MCP use
-[central Auth](https://auth.aranlucas.workers.dev/). Connect GitHub on its
-[account page](https://auth.aranlucas.workers.dev/account) before signing in.
-[Central Auth setup](docs/setup.md#central-auth) covers the resource, scope and
-owner gate.
+Connect GitHub on the [Auth account page](https://auth.aranlucas.workers.dev/account),
+then sign in to the [dashboard](https://shipshape-mcp.aranlucas.workers.dev/app) or MCP.
 
-## Practices
+Built-in practices ship from [`catalog-seed/practices/`](catalog-seed/practices). The
+private `aranlucas/practices` repository holds only overrides, custom practices and
+`disabled` markers; the dashboard writes them. Shipshape never executes repository code
+or writes to evaluated repositories.
 
-Built-in practices ship from [`catalog-seed/practices/`](catalog-seed/practices).
-The private `aranlucas/practices` repository supplies overrides, custom practices,
-and disabled markers. [Catalog setup](docs/setup.md#5-create-the-private-catalog-repository)
-explains how to edit or reset them without blocking future built-in updates.
-
-Each practice's `instructions.md` contains remediation guidance and check limits.
-The [coverage gaps](docs/practice-coverage.md) explain where a passing result still
-needs review. The Worker never executes repository code or writes to evaluated
-repositories; dashboard edits write only to the allowlisted catalog repository.
-
-## Accepted failures
-
-Some failures are deliberate, such as a hook a throwaway project will never need.
-Open the repository in the dashboard, choose **Accept this failure**, and give a
-reason and, if you want, an end date. The result then shows as accepted with its
-reason, never as following, and leaves the priorities ranking.
-
-Shipshape keeps checking the repository. The failure counts again when the end
-date passes, when the practice's checks change, or when another of its checks
-starts failing. If the repository starts passing, the dashboard and
-`maintenance_priorities` say the exception is no longer needed. Only failures can
-be accepted, not unknown results, and only from the dashboard: MCP can read
-exceptions but not create them.
+A deliberate failure can be accepted from the dashboard with a reason and an optional end
+date. It counts again when the date passes, the practice's checks change, or another of
+its checks starts failing.
 
 ## Develop
 
@@ -60,25 +35,41 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-`pnpm check` runs typecheck, lint, format check, tests, a preview build, a
-production deploy dry run and the same headless Chromium dashboard tests as CI.
-It never applies remote migrations or deploys.
-The test runner downloads its pinned browser on first use. On a fresh Linux
-machine, provision the browser's system libraries once with
-`pnpm exec e2e-web install chromium --with-deps` first. The pre-push hook runs
-`pnpm check` and `git diff --check`.
+`pnpm check` never applies remote migrations or deploys. On a fresh Linux machine, first
+run `pnpm exec e2e-web install chromium --with-deps`.
 
 For dashboard work without credentials, run `pnpm ui:dev` and open
 `http://localhost:5200/app/`. It uses fixture data.
 
-For the full Worker, copy `.dev.vars.example` to `.dev.vars` and follow
-[local setup](docs/setup.md#6-local-development), including development Auth
-configuration and local migrations. Run `pnpm ui:build` before `pnpm dev` so the
-Worker can serve the dashboard bundle.
+For the full Worker, copy `.dev.vars.example` to `.dev.vars` and fill it in, then run
+`pnpm ui:build` and `pnpm dev`. The local D1 database starts empty: apply
+`migrations/*.sql` through the local explorer API the dev server prints. Sign-in needs a
+development Auth instance that declares your local `/mcp` resource and `/callback/web`
+redirect.
 
-[Deployment setup](docs/setup.md#4-configure-deployed-secrets-and-text-bindings)
-covers production releases, migration safety, and Workers Builds.
+## Setup
 
-- [Architecture and consistency boundaries](docs/architecture.md)
-- [Security and private reporting](SECURITY.md)
-- [Roadmap](ROADMAP.md)
+For your own instance:
+
+1. Create a GitHub App with webhook URL `<origin>/github/webhook`, a random webhook
+   secret, and user authorization during installation off. Grant Metadata and
+   Administration read, and Contents read and write (writes go only to the catalog
+   repository). Subscribe to `push`, `installation`, `installation_repositories` and
+   `repository`. Convert its key to PKCS#8:
+   `openssl pkcs8 -topk8 -nocrypt -in app.pem -out app.pkcs8.pem`.
+2. Create a private catalog repository with an initial commit. Install the App on it and
+   on every account you want checked.
+3. Create the D1 database, KV namespace and four queues with `pnpm exec cf`. Put the D1
+   ID in `package.json` (`config.d1DatabaseId`) and the KV ID in
+   `src/deployment-resources.ts`. Previews need their own resources.
+4. Export `GITHUB_APP_ID`, `CATALOG_REPO`, `PUBLIC_ORIGIN` and
+   `ALLOWED_INSTALLATION_ACCOUNTS` (numeric GitHub account IDs) before building. Queue
+   names and defaults are in `cloudflare.config.ts`.
+5. In the [Auth service](https://github.com/sidequest-labs/auth), declare the resource
+   `<origin>/mcp` with scope `shipshape:access`, and allow public PKCE clients for it.
+6. Set the Worker secrets `OWNER_SUB` (the owner's exact Auth user ID; blank denies
+   access), `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`.
+7. Run `pnpm release`, sign in, and choose **Find my repositories**.
+
+Keep keys and secrets out of the repository. See [SECURITY.md](SECURITY.md) for private
+reporting.
