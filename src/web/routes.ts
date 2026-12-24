@@ -59,6 +59,8 @@ export function isWebPath(pathname: string): boolean {
 
 function appHeaders(contentType: string): Headers {
   const headers = securityHeaders();
+  // Under "no-referrer", browsers send "Origin: null" with the sign-out form, which sameOrigin() refuses.
+  headers.set("Referrer-Policy", "same-origin");
   headers.set("Content-Security-Policy", APP_CONTENT_SECURITY_POLICY);
   headers.set("Content-Type", contentType);
   headers.set("Cache-Control", "no-store");
