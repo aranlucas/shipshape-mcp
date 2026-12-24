@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { QueryStatus } from "../components/query-status";
 import { prioritiesQuery } from "../queries";
 import { useMemo, useState } from "react";
-import type { OverviewResponse, PracticeSummary } from "../../api/contract";
+import type { ExceptionFinding, OverviewResponse, PracticeSummary } from "../../api/contract";
+import { exceptionNote } from "../components/exception-form";
 import { Legend } from "../components/legend";
 import { PracticeRail } from "../components/practice-rail";
 import { RepoList } from "../components/repo-list";
@@ -43,6 +44,8 @@ function OverviewStatus({ summary, practices }: OverviewStatusProps) {
         <p className="status-detail">
           {summary.behindRepos > 0 &&
             `${plural(summary.behindRepos, "repository is", "repositories are")} behind. `}
+          {summary.acceptedRepos > 0 &&
+            `${plural(summary.acceptedRepos, "repository has", "repositories have")} only accepted failures left. `}
           {summary.unknownRepos > 0 &&
             `${plural(summary.unknownRepos, "repository has", "repositories have")} checks Shipshape couldn't run. `}
           {summary.unchecked > 0 &&
@@ -73,6 +76,43 @@ function OverviewStatus({ summary, practices }: OverviewStatusProps) {
   );
 }
 
+interface ExceptionListProps {
+  label: string;
+  findings: ExceptionFinding[];
+}
+
+function ExceptionList({ label, findings }: ExceptionListProps) {
+  const pairs = findings.flatMap(({ practice, repos }) =>
+    repos.map((repo) => ({ practice, repo })),
+  );
+
+  if (pairs.length === 0) {
+    return null;
+  }
+
+  return (
+    <details>
+      <summary>
+        {label} <span>{pairs.length}</span>
+      </summary>
+      <ul className="exception-list">
+        {pairs.map(({ practice, repo }) => (
+          <li key={`${repo.fullName}:${practice.id}`}>
+            <p>
+              <a href={paths.repo(repo.fullName)} onClick={linkHandler(paths.repo(repo.fullName))}>
+                {repo.fullName}
+              </a>{" "}
+              {practice.title}
+            </p>
+            <p className="exception-reason">{repo.exception.reason}</p>
+            <p className="hint">{exceptionNote(repo.exception)}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function FixNext({ overview }: Pick<OverviewProps, "overview">) {
   const query = useQuery(prioritiesQuery(overview));
   const [expanded, setExpanded] = useState(false);
@@ -80,37 +120,54 @@ function FixNext({ overview }: Pick<OverviewProps, "overview">) {
   const preview = 3;
 
   return (
-    <section id="fix-next" aria-labelledby="fix-next-title">
-      <h2 id="fix-next-title">Fix next</h2>
-      <QueryStatus query={query} label="Loading priorities…" background={Boolean(actions)} />
-      {query.isError && <p role="alert">{query.error.message}</p>}
-      {actions?.length === 0 && <p>No recorded failures in active repositories.</p>}
-      {actions && actions.length > 0 && (
-        <ol>
-          {(expanded ? actions : actions.slice(0, preview)).map(({ practice, repos }) => (
-            <li key={practice.id}>
-              <a
-                href={paths.practice(practice.id)}
-                onClick={linkHandler(paths.practice(practice.id))}
-              >
-                {practice.title}
-              </a>{" "}
-              <span>{plural(repos.length, "repository", "repositories")} behind</span>
-            </li>
-          ))}
-        </ol>
+    <>
+      <section id="fix-next" aria-labelledby="fix-next-title">
+        <h2 id="fix-next-title">Fix next</h2>
+        <QueryStatus query={query} label="Loading priorities…" background={Boolean(actions)} />
+        {query.isError && <p role="alert">{query.error.message}</p>}
+        {actions?.length === 0 && <p>No recorded failures in active repositories.</p>}
+        {actions && actions.length > 0 && (
+          <ol>
+            {(expanded ? actions : actions.slice(0, preview)).map(({ practice, repos }) => (
+              <li key={practice.id}>
+                <a
+                  href={paths.practice(practice.id)}
+                  onClick={linkHandler(paths.practice(practice.id))}
+                >
+                  {practice.title}
+                </a>{" "}
+                <span>{plural(repos.length, "repository", "repositories")} behind</span>
+                {repos.some((repo) => repo.exception) && (
+                  <span>
+                    {plural(
+                      repos.filter((repo) => repo.exception).length,
+                      "exception no longer applies",
+                      "exceptions no longer apply",
+                    )}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {actions && actions.length > preview && (
+          <button
+            type="button"
+            className="link-button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Show fewer" : `Show all ${actions.length} fixes`}
+          </button>
+        )}
+      </section>
+      {query.data && (query.data.notNeeded.length > 0 || query.data.accepted.length > 0) && (
+        <section id="exceptions" aria-label="Accepted exceptions">
+          <ExceptionList label="Exceptions no longer needed" findings={query.data.notNeeded} />
+          <ExceptionList label="Accepted failures" findings={query.data.accepted} />
+        </section>
       )}
-      {actions && actions.length > preview && (
-        <button
-          type="button"
-          className="link-button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "Show fewer" : `Show all ${actions.length} fixes`}
-        </button>
-      )}
-    </section>
+    </>
   );
 }
 
@@ -127,7 +184,7 @@ function PracticeFocus({ practice, count, onClear }: PracticeFocusProps) {
         <strong>{practice.title}</strong>
         <span>
           {count === 0
-            ? "Every repository follows this practice or is exempt."
+            ? "Every repository follows this practice, is exempt or has an accepted failure."
             : `${plural(count, "repository needs", "repositories need")} attention.`}
         </span>
       </p>

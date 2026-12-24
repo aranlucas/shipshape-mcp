@@ -1,7 +1,7 @@
 import { STATE_WORDS, type CellState } from "../format";
 import { StateMark } from "./state-mark";
 
-const ORDER: CellState[] = ["fail", "unknown", "pass", "not_applicable", "pending"];
+const ORDER: CellState[] = ["fail", "accepted", "unknown", "pass", "not_applicable", "pending"];
 
 interface CountsProps {
   counts: Record<CellState, number>;

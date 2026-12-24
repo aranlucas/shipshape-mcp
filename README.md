@@ -19,7 +19,8 @@ codex mcp add shipshape \
 The MCP tools are `maintenance_priorities`, `practices_overview`, `repo_practices`,
 and `practice_detail`. `maintenance_priorities` (also `GET /app/api/priorities`)
 groups failing results by practice and ranks them by how many active repositories
-fail. It includes the failing checks as evidence and lists unknown results separately.
+fail. It includes the failing checks as evidence and lists unknown results and
+[accepted failures](#accepted-failures) separately.
 The [dashboard](https://shipshape-mcp.aranlucas.workers.dev/app) and MCP use
 [central Auth](https://auth.aranlucas.workers.dev/). Connect GitHub on its
 [account page](https://auth.aranlucas.workers.dev/account) before signing in.
@@ -37,6 +38,20 @@ Each practice's `instructions.md` contains remediation guidance and check limits
 The [coverage gaps](docs/practice-coverage.md) explain where a passing result still
 needs review. The Worker never executes repository code or writes to evaluated
 repositories; dashboard edits write only to the allowlisted catalog repository.
+
+## Accepted failures
+
+Some failures are deliberate, such as a hook a throwaway project will never need.
+Open the repository in the dashboard, choose **Accept this failure**, and give a
+reason and, if you want, an end date. The result then shows as accepted with its
+reason, never as following, and leaves the priorities ranking.
+
+Shipshape keeps checking the repository. The failure counts again when the end
+date passes, when the practice's checks change, or when another of its checks
+starts failing. If the repository starts passing, the dashboard and
+`maintenance_priorities` say the exception is no longer needed. Only failures can
+be accepted, not unknown results, and only from the dashboard: MCP can read
+exceptions but not create them.
 
 ## Develop
 

@@ -10,6 +10,7 @@ export function cellState(overview: OverviewResponse, repo: string, practice: st
 export interface RepoTally {
   repo: RepoSummary;
   behind: number;
+  accepted: number;
   unknown: number;
   following: number;
   applies: number;
@@ -20,6 +21,7 @@ export function tallyRepo(overview: OverviewResponse, repo: RepoSummary): RepoTa
   const tally: RepoTally = {
     repo,
     behind: 0,
+    accepted: 0,
     unknown: 0,
     following: 0,
     applies: 0,
@@ -33,6 +35,8 @@ export function tallyRepo(overview: OverviewResponse, repo: RepoSummary): RepoTa
 
     if (state === "fail") {
       tally.behind += 1;
+    } else if (state === "accepted") {
+      tally.accepted += 1;
     } else if (state === "unknown") {
       tally.unknown += 1;
     } else if (state === "pass") {
@@ -51,6 +55,7 @@ export interface PortfolioSummary {
   clear: number;
   applicable: number;
   behindRepos: number;
+  acceptedRepos: number; // nothing left to fix, but only because failures were accepted
   unknownRepos: number;
   unchecked: number;
 }
@@ -58,10 +63,14 @@ export interface PortfolioSummary {
 export function summarize(tallies: RepoTally[]): PortfolioSummary {
   const applicable = tallies.filter((tally) => tally.applies > 0);
 
+  const settled = applicable.filter(
+    (tally) => tally.checked && tally.behind === 0 && tally.unknown === 0,
+  );
+
   return {
-    clear: applicable.filter((tally) => tally.checked && tally.behind === 0 && tally.unknown === 0)
-      .length,
+    clear: settled.filter((tally) => tally.accepted === 0).length,
     applicable: applicable.length,
+    acceptedRepos: settled.filter((tally) => tally.accepted > 0).length,
     behindRepos: applicable.filter((tally) => tally.behind > 0).length,
     unknownRepos: applicable.filter((tally) => tally.behind === 0 && tally.unknown > 0).length,
     unchecked: tallies.filter((tally) => !tally.checked).length,
@@ -102,6 +111,7 @@ export function practiceGroups(all: PracticeSummary[], options: PracticeGroupOpt
 export function practiceCounts(overview: OverviewResponse, practiceId: string) {
   const counts: Record<CellState, number> = {
     fail: 0,
+    accepted: 0,
     unknown: 0,
     pass: 0,
     not_applicable: 0,
@@ -124,7 +134,7 @@ export function repoGaps(overview: OverviewResponse, repo: string) {
   };
 }
 
-const SETTLED = new Set<CellState>(["pass", "not_applicable"]);
+const SETTLED = new Set<CellState>(["pass", "accepted", "not_applicable"]);
 
 export function needsAttention(overview: OverviewResponse, repo: string, practiceId: string) {
   return !SETTLED.has(cellState(overview, repo, practiceId));

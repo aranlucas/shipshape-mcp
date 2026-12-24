@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { CheckResult, PracticeState, PracticeSummary, RepoSummary } from "@/api/contract";
+import type {
+  AcceptedException,
+  CheckResult,
+  PracticeSummary,
+  RepoSummary,
+  ResultState,
+} from "@/api/contract";
 import { rankPriorities, type PriorityResult } from "@/practices/priorities";
 
 const CHECKED_AT = "2026-10-15T12:00:00.000Z";
@@ -51,6 +57,11 @@ function check(state: CheckResult["state"], label: string): CheckResult {
 interface ResultOptions {
   checks?: CheckResult[];
   checkedAt?: string | null;
+  exception?: AcceptedException;
+}
+
+function exception(status: AcceptedException["status"]): AcceptedException {
+  return { reason: "Deliberate", until: null, acceptedAt: CHECKED_AT, status };
 }
 
 interface Finding {
@@ -60,7 +71,7 @@ interface Finding {
 function result(
   repoName: string,
   practiceId: string,
-  state: PracticeState,
+  state: ResultState,
   options: ResultOptions = {},
 ): PriorityResult {
   return {
@@ -71,6 +82,7 @@ function result(
       checkedAt: options.checkedAt === undefined ? CHECKED_AT : options.checkedAt,
       failing: state === "fail" ? 1 : 0,
       unknown: state === "unknown" ? 1 : 0,
+      ...(options.exception && { exception: options.exception }),
     },
     checks: options.checks ?? [],
   };
@@ -117,6 +129,47 @@ describe("maintenance priorities", () => {
 
     expect(ranked.actions).toEqual([]);
     expect(ranked.excluded).toBe(2);
+  });
+
+  it("ranks only failures left to fix and lists accepted ones with their reasons", () => {
+    const repos = ["o/a", "o/b", "o/c", "o/d"].map((name) => repo(name));
+
+    const ranked = rankPriorities({
+      practices: [practice("mostly-accepted", "files"), practice("real-work", "files")],
+      repos,
+      results: [
+        ...["o/a", "o/b", "o/c"].map((name) =>
+          result(name, "mostly-accepted", "accepted", {
+            checks: [check("pass", "Hook"), check("fail", "Script")],
+            exception: exception("active"),
+          }),
+        ),
+        result("o/d", "mostly-accepted", "fail"),
+        result("o/a", "real-work", "fail"),
+        result("o/b", "real-work", "fail", { exception: exception("expired") }),
+        result("o/c", "real-work", "pass", { exception: exception("not_needed") }),
+      ],
+    });
+
+    expect(
+      ranked.actions.map(({ practice: { id }, repos: failing, evaluated }) => [
+        id,
+        failing.map(({ fullName }) => fullName),
+        evaluated,
+      ]),
+    ).toEqual([
+      ["real-work", ["o/a", "o/b"], 3],
+      ["mostly-accepted", ["o/d"], 1],
+    ]);
+    expect(ranked.actions[0]?.repos[1]?.exception?.status).toBe("expired");
+    expect(ids(ranked.accepted)).toEqual(["mostly-accepted"]);
+    expect(ranked.accepted[0]?.repos).toHaveLength(3);
+    expect(ranked.accepted[0]?.repos[0]).toMatchObject({
+      fullName: "o/a",
+      checks: [check("fail", "Script")],
+      exception: { reason: "Deliberate" },
+    });
+    expect(ranked.notNeeded.map(({ repos: [first] }) => first?.fullName)).toEqual(["o/c"]);
   });
 
   it("keeps unknown evidence separate from ranked failures", () => {

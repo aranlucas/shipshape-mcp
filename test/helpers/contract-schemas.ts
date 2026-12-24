@@ -1,6 +1,21 @@
 import { z } from "zod";
 
-const practiceState = z.enum(["pass", "fail", "unknown", "not_applicable"]);
+const resultState = z.enum(["pass", "fail", "accepted", "unknown", "not_applicable"]);
+
+const acceptedException = z.strictObject({
+  reason: z.string(),
+  until: z.string().nullable(),
+  acceptedAt: z.string(),
+  status: z.enum([
+    "active",
+    "not_needed",
+    "expired",
+    "practice_changed",
+    "new_failures",
+    "unverified",
+  ]),
+  newFailures: z.array(z.string()).optional(),
+});
 
 const practiceSummary = z.strictObject({
   id: z.string(),
@@ -27,11 +42,12 @@ const repoSummary = z.strictObject({
 });
 
 const cellResult = z.strictObject({
-  state: practiceState,
+  state: resultState,
   checkedAt: z.string().nullable(),
   failing: z.number(),
   unknown: z.number(),
   retrying: z.boolean().optional(),
+  exception: acceptedException.optional(),
 });
 
 const checkResult = z.strictObject({
@@ -80,9 +96,13 @@ export const PracticeDetailResponseSchema = z.strictObject({
   counts: z.strictObject({
     pass: z.number(),
     fail: z.number(),
+    accepted: z.number(),
     unknown: z.number(),
     not_applicable: z.number(),
   }),
+  exceptions: z.array(
+    z.strictObject({ repo: z.string(), state: resultState, exception: acceptedException }),
+  ),
 });
 
 export const ApiErrorResponseSchema = z.strictObject({
@@ -102,7 +122,19 @@ const priorityRepo = z.strictObject({
   url: z.string(),
   checkedAt: z.string(),
   checks: z.array(checkResult),
+  exception: acceptedException.optional(),
 });
+
+const exceptionFindings = z.array(
+  z.strictObject({
+    practice: practiceSummary,
+    repos: z.array(priorityRepo.extend({ exception: acceptedException })),
+  }),
+);
+
+export const SaveExceptionResponseSchema = z.strictObject({ exception: acceptedException });
+
+export const RemoveExceptionResponseSchema = z.strictObject({ removed: z.boolean() });
 
 export const PrioritiesResponseSchema = z.strictObject({
   catalog: z.strictObject({ sha: z.string().nullable(), loadedAt: z.string().nullable() }),
@@ -115,6 +147,8 @@ export const PrioritiesResponseSchema = z.strictObject({
   ),
   remaining: z.number(),
   unknown: z.array(z.strictObject({ practice: practiceSummary, repos: z.array(priorityRepo) })),
+  accepted: exceptionFindings,
+  notNeeded: exceptionFindings,
   unchecked: z.number(),
   excluded: z.number(),
 });

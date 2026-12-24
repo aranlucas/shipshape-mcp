@@ -1,8 +1,17 @@
 import { rankPriorities } from "../../practices/priorities";
 import { parsePractice } from "../../practices/schema";
-import type { ApiErrorResponse, RefreshRequest, SavePracticeRequest } from "../../api/contract.ts";
+import { practiceVersion } from "../../practices/exceptions";
+import type {
+  ApiErrorResponse,
+  RefreshRequest,
+  SaveExceptionRequest,
+  SavePracticeRequest,
+} from "../../api/contract.ts";
 import {
   createStore,
+  currentCell,
+  failingChecks,
+  pairKey,
   overview,
   practiceDetail,
   repoDetail,
@@ -48,7 +57,12 @@ export function handleFixtureRequest(method: string, url: string, body: string):
     const { catalog, practices, repos } = overview(store);
 
     const results = [...store.results].flatMap(([repo, row]) =>
-      [...row].map(([practiceId, value]) => ({ repo, practiceId, ...value })),
+      [...row].map(([practiceId, value]) => ({
+        repo,
+        practiceId,
+        checks: value.checks,
+        cell: currentCell(store, repo, practiceId, value),
+      })),
     );
 
     return {
@@ -64,6 +78,47 @@ export function handleFixtureRequest(method: string, url: string, body: string):
     const detail = repoDetail(store, `${parts[1]}/${parts[2]}`);
 
     return detail ? { status: 200, body: detail } : error(404, "Repository not found");
+  }
+
+  if (parts[0] === "repos" && parts[3] === "exceptions" && parts.length === 5) {
+    const repo = `${parts[1]}/${parts[2]}`;
+    const id = parts[4];
+
+    if (method === "DELETE") {
+      return { status: 200, body: { removed: store.exceptions.delete(pairKey(repo, id)) } };
+    }
+
+    // SAFETY: development-only fixture; the dashboard sends SaveExceptionRequest bodies.
+    const request = JSON.parse(body) as SaveExceptionRequest;
+    const seed = store.practices.find((item) => item.summary.id === id);
+    const version = seed ? practiceVersion(seed.definition) : null;
+    const value = store.results.get(repo)?.get(id);
+
+    if (!version || value?.cell.state !== "fail" || value.cell.checkedAt !== request.checkedAt) {
+      return error(409, "This result changed since you opened it.");
+    }
+
+    const acceptedAt = new Date().toISOString();
+
+    store.exceptions.set(pairKey(repo, id), {
+      reason: request.reason,
+      until: request.until,
+      practiceVersion: version,
+      acceptedChecks: failingChecks(value.checks).map(({ position }) => position),
+      acceptedAt,
+    });
+
+    return {
+      status: 200,
+      body: {
+        exception: {
+          reason: request.reason,
+          until: request.until,
+          acceptedAt,
+          status: "active",
+        },
+      },
+    };
   }
 
   if (parts[0] === "practices" && parts.length === 2) {

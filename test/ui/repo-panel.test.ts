@@ -115,6 +115,8 @@ beforeEach(() => {
     actions: [],
     remaining: 0,
     unknown: [],
+    accepted: [],
+    notNeeded: [],
     unchecked: 0,
     excluded: 0,
   });
@@ -731,4 +733,38 @@ describe("repository panel during overview polling", () => {
     expect(container.textContent).toContain("Other check");
     expect(container.textContent).not.toContain("Late Vienna check");
   });
+});
+
+it("keeps the typed reason and shows the newer result when the reviewed failure changed", async () => {
+  const failing = detail(vienna, "Lint file exists");
+  failing.practices[0].result = { ...cell, state: "fail", failing: 1 };
+  const newer = structuredClone(failing);
+  newer.practices[0].result.checkedAt = "2026-10-16T12:00:00Z";
+  client.setQueryData(overviewQuery.queryKey, overview(0));
+  vi.spyOn(api, "overview").mockResolvedValue(overview(0));
+  vi.spyOn(api, "repo").mockResolvedValueOnce(failing).mockResolvedValue(newer);
+
+  const save = vi
+    .spyOn(api, "saveException")
+    .mockRejectedValue(new ApiError("This result changed since you opened it.", 409));
+
+  await mount();
+  const panel = within(container);
+  fireEvent.click(panel.getByRole("button", { name: "Accept Lint configuration failing" }));
+
+  const reason = () => panel.getByRole("textbox", { name: "Why is this failure acceptable here?" });
+
+  fireEvent.change(reason(), { target: { value: "Generated code" } });
+  fireEvent.click(panel.getByRole("button", { name: "Accept failure" }));
+  await flushQueries();
+  await flushQueries();
+  expect(panel.getByRole("alert").textContent).toContain("changed");
+  expect(reason()).toHaveProperty("value", "Generated code");
+
+  fireEvent.click(panel.getByRole("button", { name: "Accept failure" }));
+  await flushQueries();
+  expect(save.mock.calls.map(([, , body]) => body.checkedAt)).toEqual([
+    cell.checkedAt,
+    "2026-10-16T12:00:00Z",
+  ]);
 });

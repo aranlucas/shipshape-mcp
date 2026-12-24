@@ -2,11 +2,10 @@
 
 ## Now
 
-- **Accepted exceptions:** mark one repository's failure as accepted, with a reason, and see it as accepted instead of failing or vanishing.
+- **Draft fix pull requests:** open a draft PR that applies a practice's `files/` template to a failing repository, from the dashboard or MCP.
 
 ## Next
 
-- **Draft fix pull requests:** open a draft PR that applies a practice's `files/` template to a failing repository, from the dashboard or MCP.
 - **Refresh one repository over MCP:** let an agent re-check a repository after pushing a fix, then read the new result.
 - **Result history:** see when a repository started or stopped failing a practice.
 
@@ -17,6 +16,7 @@
 
 ## Known bugs
 
+- Renaming a repository drops its accepted exceptions, because results and exceptions are keyed by full name.
 - Catalog load errors still cancel the daily sweep unless `CatalogUnavailableError` has a matching stored catalog to fall back to (`src/scheduled.ts`).
 - Every overview poll and MCP request re-runs the built-in requeue batch against D1 (`requeueIfBuiltInsChanged`).
 - Never-evaluated cells are `unknown` in MCP and `practice_detail` counts, but `pending` in the dashboard.

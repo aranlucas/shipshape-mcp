@@ -6,14 +6,17 @@ import type {
   PrioritiesResponse,
   RefreshRequest,
   RefreshResponse,
+  RemoveExceptionResponse,
   RepoDetailResponse,
+  SaveExceptionRequest,
+  SaveExceptionResponse,
   SavePracticeRequest,
 } from "../api/contract";
 import * as z from "zod/mini";
 
 type Issues = NonNullable<ApiErrorResponse["issues"]>;
 
-type RequestBody = SavePracticeRequest | RefreshRequest;
+type RequestBody = SavePracticeRequest | SaveExceptionRequest | RefreshRequest;
 
 export class ApiError extends Error {
   constructor(
@@ -81,6 +84,12 @@ async function request<T>(
 
 const segment = encodeURIComponent;
 
+function exceptionPath(fullName: string, practiceId: string): string {
+  const repo = fullName.split("/").map(segment).join("/");
+
+  return `/app/api/repos/${repo}/exceptions/${segment(practiceId)}`;
+}
+
 export const api = {
   priorities: (signal?: AbortSignal) =>
     request<PrioritiesResponse>("/app/api/priorities", "GET", undefined, signal),
@@ -101,6 +110,10 @@ export const api = {
     request<CatalogWriteResponse>(`/app/api/practices/${segment(id)}`, "DELETE", {}),
   resetPractice: (id: string) =>
     request<CatalogWriteResponse>(`/app/api/practices/${segment(id)}/reset`, "POST", {}),
+  saveException: (repo: string, practiceId: string, body: SaveExceptionRequest) =>
+    request<SaveExceptionResponse>(exceptionPath(repo, practiceId), "PUT", body),
+  removeException: (repo: string, practiceId: string) =>
+    request<RemoveExceptionResponse>(exceptionPath(repo, practiceId), "DELETE"),
   refresh: (repo?: string) =>
     request<RefreshResponse>("/app/api/refresh", "POST", repo ? { repo } : {}),
 };

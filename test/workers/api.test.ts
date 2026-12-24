@@ -533,7 +533,13 @@ describe("dashboard API", () => {
     expect(response.status).toBe(200);
     const body = PracticeDetailResponseSchema.parse(await parseJson(response));
     expect(body.files).toEqual([{ path: "pre-commit", content: "#!/bin/sh\n" }]);
-    expect(body.counts).toEqual({ pass: 0, fail: 1, unknown: 2, not_applicable: 0 });
+    expect(body.counts).toEqual({
+      pass: 0,
+      fail: 1,
+      accepted: 0,
+      unknown: 2,
+      not_applicable: 0,
+    });
   });
 
   it("rejects invalid YAML at checks.0.type without making a GitHub write", async () => {

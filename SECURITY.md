@@ -21,7 +21,8 @@ Cloudflare Queue.
 The dashboard can write practice definitions. Each write uses its own
 installation token, which GitHub limits to Contents write on the configured
 private catalog repository (`CATALOG_REPO`, normally `aranlucas/practices`).
-Evaluation and inventory use read-only tokens. The Worker does not write to
+Accepting a failure writes only to D1 and is available only in the dashboard, never
+through MCP. Evaluation and inventory use read-only tokens. The Worker does not write to
 evaluated repositories. Installations are accepted only for allowlisted numeric
 account IDs, never by login.
 

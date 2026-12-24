@@ -440,6 +440,13 @@ textarea::placeholder {
   stroke-width: 1.5;
 }
 
+.mark-accepted .mark-frame,
+.mark-accepted path {
+  fill: none;
+  stroke: var(--hazard);
+  stroke-width: 1.25;
+}
+
 .mark-unknown .mark-frame {
   fill: none;
   stroke: var(--sounding);
@@ -934,6 +941,116 @@ textarea::placeholder {
   max-width: 52ch;
 }
 
+/* Accepted failures */
+
+.exception {
+  margin: 0.6rem 0 0 1.55rem;
+}
+
+.exception-reason {
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.exception-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.exception-actions .button,
+.unneeded .button {
+  margin-left: 0;
+}
+
+.exception-form {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--shoal-soft);
+  font-size: var(--step--1);
+}
+
+.exception-form label {
+  font-weight: 600;
+}
+
+.exception-form textarea,
+.exception-form input {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+
+.exception-form input {
+  width: 11rem;
+}
+
+.form-error {
+  color: var(--hazard);
+  font-size: var(--step--1);
+}
+
+.unneeded {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+}
+
+.unneeded li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
+.unneeded li + li {
+  margin-top: 0.4rem;
+}
+
+#exceptions {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.75rem;
+}
+
+#exceptions summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.exception-list {
+  max-width: 62ch;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exception-list li {
+  padding-block: 0.5rem;
+  border-bottom: 1px solid var(--shoal-soft);
+}
+
+#exceptions summary span {
+  margin-left: 0.3rem;
+  color: var(--sounding);
+}
+
+.exception-list a {
+  font-weight: 600;
+}
+
 /* Distribution */
 
 .distribution {
@@ -958,6 +1075,10 @@ textarea::placeholder {
 
 .strip-fail {
   background: var(--hazard);
+}
+
+.strip-accepted {
+  box-shadow: inset 0 0 0 1px var(--hazard);
 }
 
 .strip-pass {
@@ -1211,6 +1332,15 @@ textarea::placeholder {
   border-bottom: 1.5px solid var(--ink);
   font-size: var(--step-0);
   font-weight: 700;
+}
+
+.attention ul + h2 {
+  margin-top: 1.5rem;
+}
+
+.attention li .mark {
+  align-self: flex-start;
+  margin-top: 0.15rem;
 }
 
 .attention ul {

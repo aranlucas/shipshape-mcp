@@ -8,6 +8,7 @@ import type {
 } from "../api/contract";
 import type { AppEnv } from "../env";
 import { practiceSummary, readStoredCatalog } from "./catalog";
+import { readExceptions } from "./exceptions";
 import { rankPriorities } from "./priorities";
 import {
   listRepositories,
@@ -15,13 +16,14 @@ import {
   readCatalogRow,
   readResults,
   readResultSummaries,
+  type EvaluatedCell,
   type StoredRepository,
   type StoredResult,
 } from "./store";
 
 type SweepRow = { last_completed_at: string | null; pending: number };
 
-function defaultCell(): CellResult {
+function defaultCell(): EvaluatedCell {
   return { state: "unknown", checkedAt: null, failing: 0, unknown: 0 };
 }
 
@@ -49,11 +51,16 @@ export async function buildOverview(env: AppEnv): Promise<OverviewResponse> {
     env.DB.prepare("SELECT last_completed_at, pending FROM sweep WHERE id = 1").first<SweepRow>(),
   ]);
 
+  const withException = await readExceptions(env.DB, catalog);
   const resultMap: Record<string, Record<string, CellResult>> = {};
 
   for (const result of results) {
     if (result.catalogSha === catalog?.sha) {
-      (resultMap[result.repo] ??= {})[result.practiceId] = result.cell;
+      (resultMap[result.repo] ??= {})[result.practiceId] = withException(
+        result.repo,
+        result.practiceId,
+        result.cell,
+      );
     }
   }
 
@@ -97,6 +104,7 @@ export async function buildRepoDetail(
     readResults(env.DB, repo.fullName),
   ]);
 
+  const withException = await readExceptions(env.DB, catalog);
   const latestHeadSha = results.find((result) => result.headSha !== null)?.headSha ?? null;
 
   return {
@@ -111,7 +119,7 @@ export async function buildRepoDetail(
 
         return {
           practice: practiceSummary(practice),
-          result: result?.cell ?? defaultCell(),
+          result: withException(repo.fullName, practice.id, result?.cell ?? defaultCell()),
           checks: result?.checks ?? [],
           headSha: result?.headSha ?? null,
           catalogSha: result?.catalogSha ?? null,
@@ -135,14 +143,20 @@ export async function buildPriorities(
     listRepositories(env.DB),
   ]);
 
-  const results = catalog ? await readAttentionResults(env.DB, catalog.sha) : [];
+  const [results, withException] = await Promise.all([
+    catalog ? readAttentionResults(env.DB, catalog.sha) : [],
+    readExceptions(env.DB, catalog),
+  ]);
 
   return {
     catalog: { sha: catalog?.sha ?? null, loadedAt: catalog ? (row?.loaded_at ?? null) : null },
     ...rankPriorities({
       practices: (catalog?.practices ?? []).map(practiceSummary),
       repos: repos.map(repoSummary),
-      results,
+      results: results.map((result) => ({
+        ...result,
+        cell: withException(result.repo, result.practiceId, result.cell),
+      })),
       ...options,
     }),
   };
@@ -165,17 +179,21 @@ export async function buildPracticeDetail(
     throw new PracticeNotFoundError();
   }
 
-  const [repos, results] = await Promise.all([
+  const [repos, results, withException] = await Promise.all([
     listRepositories(env.DB),
     readResultSummaries(env.DB),
+    readExceptions(env.DB, catalog),
   ]);
 
   const counts: PracticeDetailResponse["counts"] = {
     pass: 0,
     fail: 0,
+    accepted: 0,
     unknown: 0,
     not_applicable: 0,
   };
+
+  const exceptions: PracticeDetailResponse["exceptions"] = [];
 
   for (const repo of repos) {
     const result = results.find(
@@ -185,7 +203,17 @@ export async function buildPracticeDetail(
         candidate.catalogSha === catalog?.sha,
     );
 
-    counts[result?.cell.state ?? "unknown"] += 1;
+    const { state, exception } = withException(
+      repo.fullName,
+      practiceId,
+      result?.cell ?? defaultCell(),
+    );
+
+    counts[state] += 1;
+
+    if (exception) {
+      exceptions.push({ repo: repo.fullName, state, exception });
+    }
   }
 
   const files = Object.entries(practice.files)
@@ -199,5 +227,6 @@ export async function buildPracticeDetail(
     instructions: practice.instructions,
     files,
     counts,
+    exceptions,
   };
 }
