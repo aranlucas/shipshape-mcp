@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import type {
   CellResult,
   OverviewResponse,
-  PracticeState,
   PracticeSummary,
   RepoSummary,
+  ResultState,
 } from "@/api/contract";
 import {
   compareTallies,
@@ -45,7 +45,7 @@ function repo(name: string, flags: Partial<RepoSummary> = {}): RepoSummary {
   };
 }
 
-function cell(state: PracticeState): CellResult {
+function cell(state: ResultState): CellResult {
   return { state, checkedAt: "2026-10-15T12:00:00.000Z", failing: 0, unknown: 0 };
 }
 
@@ -98,9 +98,35 @@ describe("dashboard model", () => {
       clear: 1,
       applicable: 3,
       behindRepos: 1,
+      acceptedRepos: 0,
       unknownRepos: 1,
       unchecked: 1,
     });
+  });
+
+  it("counts a repository with only accepted failures as neither behind nor following everything", () => {
+    const repos = [repo("tolerated"), repo("mixed")];
+
+    const data = overview(
+      {
+        "aranlucas/tolerated": { husky: cell("accepted"), squash: cell("pass") },
+        "aranlucas/mixed": { husky: cell("accepted"), squash: cell("fail") },
+      },
+      repos,
+    );
+
+    expect(tallyRepo(data, repo("tolerated"))).toMatchObject({
+      behind: 0,
+      accepted: 1,
+      following: 1,
+      applies: 2,
+    });
+    expect(summarize(repos.map((item) => tallyRepo(data, item)))).toMatchObject({
+      clear: 0,
+      acceptedRepos: 1,
+      behindRepos: 1,
+    });
+    expect(needsAttention(data, "aranlucas/tolerated", "husky")).toBe(false);
   });
 
   it("does not count partially checked repositories as following every practice", () => {

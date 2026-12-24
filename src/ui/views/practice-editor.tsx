@@ -10,6 +10,7 @@ import type {
 } from "../../api/contract";
 import { ApiError } from "../api";
 import { Distribution } from "../components/distribution";
+import { exceptionNote } from "../components/exception-form";
 import { StateMark } from "../components/state-mark";
 import { QueryStatus } from "../components/query-status";
 import { STATE_WORDS } from "../format";
@@ -98,6 +99,14 @@ interface PracticeAttentionProps extends EditorProps {
 }
 
 function PracticeAttention({ overview, id }: PracticeAttentionProps) {
+  const accepted = overview.repos.flatMap((repo) => {
+    const cell = overview.results[repo.fullName]?.[id];
+
+    return cell?.state === "accepted" && cell.exception
+      ? [{ repo, exception: cell.exception }]
+      : [];
+  });
+
   const attention = overview.repos
     .map((repo) => ({ repo, state: cellState(overview, repo.fullName, id) }))
     .filter((item) => item.state === "fail" || item.state === "unknown")
@@ -113,7 +122,11 @@ function PracticeAttention({ overview, id }: PracticeAttentionProps) {
     <aside className="attention" aria-labelledby="attention-title">
       <h2 id="attention-title">Needs attention</h2>
       {attention.length === 0 ? (
-        <p className="hint">Every repository this practice applies to follows it.</p>
+        <p className="hint">
+          {accepted.length > 0
+            ? "Nothing left to fix. Accepted failures are listed below."
+            : "Every repository this practice applies to follows it."}
+        </p>
       ) : (
         <ul>
           {attention.map(({ repo, state }) => {
@@ -130,6 +143,30 @@ function PracticeAttention({ overview, id }: PracticeAttentionProps) {
             );
           })}
         </ul>
+      )}
+      {accepted.length > 0 && (
+        <>
+          <h2>Accepted</h2>
+          <ul>
+            {accepted.map(({ repo, exception }) => {
+              const href = paths.repo(repo.fullName);
+
+              return (
+                <li key={repo.fullName}>
+                  <StateMark state="accepted" />
+                  <div>
+                    <a href={href} onClick={linkHandler(href)}>
+                      <span className="attention-owner">{repo.owner}/</span>
+                      {repo.name}
+                    </a>
+                    <p className="exception-reason">{exception.reason}</p>
+                    <p className="hint">{exceptionNote(exception)}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </aside>
   );

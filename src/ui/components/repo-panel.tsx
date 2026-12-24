@@ -12,6 +12,7 @@ import { STATE_WORDS, plural, timeAgo } from "../format";
 import { linkHandler, navigate, paths } from "../router";
 import { POLL_MS, queryKeys, repoNeedsUpdate, repoQuery } from "../queries";
 import { startTask } from "../tasks";
+import { ExceptionControls, RemoveException } from "./exception-form";
 import { StateMark } from "./state-mark";
 import { QueryStatus } from "./query-status";
 
@@ -34,7 +35,7 @@ interface PracticeEntryProps {
 }
 
 interface Section {
-  state: "fail" | "unknown" | "pass" | "not_applicable" | "pending";
+  state: "fail" | "accepted" | "unknown" | "pass" | "not_applicable" | "pending";
   open: boolean;
   entries: Entry[];
 }
@@ -43,7 +44,7 @@ function close() {
   navigate(paths.overview);
 }
 
-/** Behind and couldn't-check are expanded; following and doesn't-apply fold away. */
+/** Behind, accepted and couldn't-check are expanded; following and doesn't-apply fold away. */
 function sectionsFor(detail: RepoDetailResponse): Section[] {
   const valid = detail.practices.filter((entry) => entry.practice.valid);
   const checked = valid.filter((entry) => entry.result.checkedAt !== null);
@@ -58,6 +59,11 @@ function sectionsFor(detail: RepoDetailResponse): Section[] {
       state: "fail",
       open: true,
       entries: checked.filter((entry) => entry.result.state === "fail"),
+    },
+    {
+      state: "accepted",
+      open: true,
+      entries: checked.filter((entry) => entry.result.state === "accepted"),
     },
     {
       state: "unknown",
@@ -145,6 +151,7 @@ function FileComparison({ check }: CheckProps) {
 function PracticeEntry({ entry, repo }: PracticeEntryProps) {
   const { practice, result, checks } = entry;
   const href = paths.practice(practice.id);
+  const failing = result.state === "fail" || result.state === "accepted";
 
   return (
     <li className={`entry entry-${result.state}`}>
@@ -196,12 +203,56 @@ function PracticeEntry({ entry, repo }: PracticeEntryProps) {
           View practice and fix instructions
         </a>
       )}
+      {(failing || (result.exception && result.exception.status !== "not_needed")) && (
+        <ExceptionControls
+          repo={repo.fullName}
+          practiceId={practice.id}
+          title={practice.title}
+          failedAt={failing ? result.checkedAt : null}
+          exception={result.exception}
+        />
+      )}
     </li>
   );
 }
 
 interface RepositoryChecksProps {
   detail: RepoDetailResponse;
+}
+
+/** Passing entries are folded away, so a leftover exception is announced above them. */
+function UnneededExceptions({ detail }: RepositoryChecksProps) {
+  const unneeded = detail.practices.filter(
+    (entry) => entry.result.exception?.status === "not_needed",
+  );
+
+  if (unneeded.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="notice notice-ok">
+      <p>
+        {unneeded.length === 1
+          ? "An accepted failure is resolved, so its exception is no longer needed."
+          : `${unneeded.length} accepted failures are resolved, so their exceptions are no longer needed.`}
+      </p>
+      <ul className="unneeded">
+        {unneeded.map(({ practice, result }) => (
+          <li key={practice.id}>
+            <span>
+              {practice.title}: {STATE_WORDS[result.state].toLowerCase()} now.
+            </span>
+            <RemoveException
+              repo={detail.repo.fullName}
+              practiceId={practice.id}
+              title={practice.title}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function RepositoryChecks({ detail }: RepositoryChecksProps) {
@@ -221,6 +272,8 @@ function RepositoryChecks({ detail }: RepositoryChecksProps) {
           Shipshape hasn't checked this repository yet. Use Check again to queue it now.
         </p>
       )}
+
+      <UnneededExceptions detail={detail} />
 
       {sections.map((section) => (
         <section key={section.state} className="panel-section">

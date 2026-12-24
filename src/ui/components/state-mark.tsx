@@ -9,7 +9,8 @@ interface StateMarkProps {
 /**
  * Each state has its own shape as well as its own color, so the matrix still
  * reads in grayscale: a quiet dot for following, a split flag for behind,
- * a hatched box for couldn't check, a speck for doesn't apply.
+ * an open box with a bar for accepted, a hatched box for couldn't check, a speck
+ * for doesn't apply.
  */
 export function StateMark({ state, label, loading = false }: StateMarkProps) {
   if (loading) {
@@ -42,6 +43,12 @@ export function StateMark({ state, label, loading = false }: StateMarkProps) {
         <>
           <rect x="2.5" y="2.5" width="11" height="11" rx="1" className="mark-frame" />
           <path d="M2.5 13.5 L13.5 2.5 L13.5 12.5 Q13.5 13.5 12.5 13.5 Z" />
+        </>
+      )}
+      {state === "accepted" && (
+        <>
+          <rect x="2.5" y="2.5" width="11" height="11" rx="1" className="mark-frame" />
+          <path d="M5.25 8 H10.75" />
         </>
       )}
       {state === "unknown" && (

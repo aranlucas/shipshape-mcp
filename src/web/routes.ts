@@ -84,6 +84,7 @@ function isDashboardApiPath(pathname: string): boolean {
   return (
     (parts.length === 1 && ["overview", "priorities", "refresh"].includes(parts[0] ?? "")) ||
     (parts.length === 3 && parts[0] === "repos") ||
+    (parts.length === 5 && parts[0] === "repos" && parts[3] === "exceptions") ||
     (parts.length === 2 && parts[0] === "practices") ||
     (parts.length === 3 && parts[0] === "practices" && parts[2] === "reset")
   );

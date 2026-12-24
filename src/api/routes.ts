@@ -7,7 +7,9 @@ import type {
   OverviewResponse,
   PracticeDetailResponse,
   PrioritiesResponse,
+  RemoveExceptionResponse,
   RepoDetailResponse,
+  SaveExceptionResponse,
 } from "./contract";
 import type { AppEnv } from "../env";
 import { logger } from "../logger";
@@ -22,6 +24,7 @@ import {
   type Catalog,
   type CatalogPractice,
 } from "../practices/catalog";
+import { deleteException, saveException, utcDay } from "../practices/exceptions";
 import {
   buildOverview,
   buildPracticeDetail,
@@ -42,6 +45,15 @@ const SavePracticeSchema = z.strictObject({
   yaml: z.string(),
   instructions: z.string().nullable().optional(),
   files: z.array(z.strictObject({ path: z.string(), content: z.string() })).optional(),
+});
+
+const SaveExceptionSchema = z.strictObject({
+  reason: z.string().trim().min(1, "Say why this failure is accepted").max(500),
+  until: z.iso
+    .date()
+    .refine((day) => day >= utcDay(), "Choose today or a later date")
+    .nullable(),
+  checkedAt: z.string(),
 });
 
 const RefreshRepositorySchema = z
@@ -77,6 +89,8 @@ type ApiResponseBody =
   | PracticeDetailResponse
   | PrioritiesResponse
   | CatalogWriteResponse
+  | SaveExceptionResponse
+  | RemoveExceptionResponse
   | { queued: number };
 
 function json(body: ApiResponseBody, status = 200): Response {
@@ -206,6 +220,52 @@ async function handleReset(env: AppEnv, practiceId: string): Promise<Response> {
   return finishCatalogWrite(env, catalogSha);
 }
 
+async function requireRepository(env: AppEnv, fullName: string): Promise<StoredRepository> {
+  const repo = await getRepository(env.DB, fullName);
+
+  if (!repo) {
+    throw new ResponseError("Repository not found", 404);
+  }
+
+  return repo;
+}
+
+async function handleSaveException(
+  env: AppEnv,
+  request: Request,
+  fullName: string,
+  practiceId: string,
+): Promise<Response> {
+  const body = SaveExceptionSchema.parse(await readJson(request));
+
+  const [repo, catalog] = await Promise.all([
+    requireRepository(env, fullName),
+    readStoredCatalog(env.DB),
+  ]);
+
+  const practice = catalog ? isKnownPractice(catalog, practiceId) : undefined;
+
+  if (!catalog || !practice) {
+    throw new ResponseError("Practice not found", 404);
+  }
+
+  const exception = await saveException(env.DB, {
+    ...body,
+    repo: repo.fullName,
+    practice,
+    catalogSha: catalog.sha,
+  });
+
+  if (!exception) {
+    throw new ResponseError(
+      "This result changed since you opened it. Only a current failure can be accepted, so review the latest result first.",
+      409,
+    );
+  }
+
+  return json({ exception });
+}
+
 async function handleRefresh(env: AppEnv, request: Request): Promise<Response> {
   const body = RefreshSchema.parse(await readJson(request));
 
@@ -280,13 +340,25 @@ api.get("/priorities", async (c) => {
 });
 
 api.get("/repos/:owner/:name", async (c) => {
-  const repo = await getRepository(c.env.DB, `${c.req.param("owner")}/${c.req.param("name")}`);
-
-  if (!repo) {
-    return errorResponse("Repository not found", 404);
-  }
+  const repo = await requireRepository(c.env, `${c.req.param("owner")}/${c.req.param("name")}`);
 
   return json(await buildRepoDetail(c.env, repo));
+});
+
+api.put("/repos/:owner/:name/exceptions/:practiceId", (c) =>
+  handleSaveException(
+    c.env,
+    c.req.raw,
+    `${c.req.param("owner")}/${c.req.param("name")}`,
+    IdSchema.parse(c.req.param("practiceId")),
+  ),
+);
+
+api.delete("/repos/:owner/:name/exceptions/:practiceId", async (c) => {
+  const practiceId = IdSchema.parse(c.req.param("practiceId"));
+  const repo = await requireRepository(c.env, `${c.req.param("owner")}/${c.req.param("name")}`);
+
+  return json({ removed: await deleteException(c.env.DB, repo.fullName, practiceId) });
 });
 
 api.get("/practices/:practiceId", async (c) => {

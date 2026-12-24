@@ -43,6 +43,40 @@ checks:
   await expect(screen.getByRole("heading", "Practice not found")).toBeVisible();
 });
 
+test("accept a failure with a reason, then edit and remove the exception", async ({
+  app,
+  browser,
+  screen,
+}) => {
+  const title = "Prevent wasted GitHub Actions runs";
+  const first = browser.locator("#fix-next li:first-child");
+
+  await app.open("/app/repos/aranlucas/vienna-travel");
+  await expect(first).toContainText("10 repositories");
+  await screen.getByRole("button", `Accept ${title} failing`).click();
+  await screen
+    .getByRole("textbox", "Why is this failure acceptable here?")
+    .fill("Trip planner used twice a year.");
+  await screen.getByRole("button", "Accept failure").click();
+  await expect(browser.locator(".entry-accepted")).toContainText("Trip planner used twice a year.");
+  await expect(first).toContainText("9 repositories");
+
+  await screen.getByRole("button", `Edit the exception for ${title}`).click();
+  await screen
+    .getByRole("textbox", "Why is this failure acceptable here?")
+    .fill("Archiving this after the trip.");
+  await screen.getByRole("button", "Accept failure").click();
+  await expect(browser.locator(".entry-accepted")).toContainText("Archiving this after the trip.");
+
+  await app.open("/app/practices/pr-workflow-efficiency");
+  await expect(browser.locator(".attention")).toContainText("Archiving this after the trip.");
+
+  await app.open("/app/repos/aranlucas/vienna-travel");
+  await screen.getByRole("button", `Remove the exception for ${title}`).click();
+  await expect(first).toContainText("10 repositories");
+  await expect(browser.locator(".entry-accepted")).not.toBeVisible();
+});
+
 test("open the highest-impact fix from the overview", async ({ app, browser, screen }) => {
   await app.open("/app/");
   await expect(screen.getByRole("heading", "Fix next")).toBeVisible();

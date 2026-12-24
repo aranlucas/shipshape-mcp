@@ -2,7 +2,11 @@
  * Dashboard API contract shared by the Worker (/app/api) and the UI.
  */
 
+/** What an evaluation found. */
 export type PracticeState = "pass" | "fail" | "unknown" | "not_applicable";
+
+/** What a result counts as: `accepted` is a failure the owner decided to live with. */
+export type ResultState = PracticeState | "accepted";
 
 /**
  * built-in: ships with Shipshape (catalog-seed/). override: the catalog
@@ -34,12 +38,37 @@ export interface RepoSummary {
   url: string; // html_url
 }
 
+/**
+ * active: the failure is accepted. Every other status leaves the result as evaluated.
+ * not_needed: the repository passes or the practice no longer applies.
+ * expired: the end date passed. practice_changed: its checks or templates changed.
+ * new_failures: checks fail that did not when the failure was accepted.
+ * unverified: there is no current failure to accept, because evidence is unavailable.
+ */
+export type ExceptionStatus =
+  | "active"
+  | "not_needed"
+  | "expired"
+  | "practice_changed"
+  | "new_failures"
+  | "unverified";
+
+/** The owner's decision to accept a practice failing in one repository. */
+export interface AcceptedException {
+  reason: string;
+  until: string | null; // last accepted day, YYYY-MM-DD in UTC; null = no end date
+  acceptedAt: string; // ISO; when it was last saved
+  status: ExceptionStatus;
+  newFailures?: string[]; // labels of the checks behind new_failures
+}
+
 export interface CellResult {
-  state: PracticeState;
+  state: ResultState;
   checkedAt: string | null; // ISO; null = never evaluated
   failing: number; // count of failing checks
   unknown: number;
   retrying?: boolean; // a temporary evaluation failure is queued for another attempt
+  exception?: AcceptedException; // present whatever its status, until the owner removes it
 }
 
 export interface CheckResult {
@@ -92,7 +121,8 @@ export interface PracticeDetailResponse {
   yaml: string; // raw practice.yml
   instructions: string | null; // raw instructions.md
   files: Array<{ path: string; content: string }>; // files/ tree
-  counts: Record<PracticeState, number>;
+  counts: Record<ResultState, number>; // accepted failures are not in fail or pass
+  exceptions: Array<{ repo: string; state: ResultState; exception: AcceptedException }>;
 }
 
 /** One repository behind a priority, with the stored checks that put it there. */
@@ -101,19 +131,26 @@ export interface PriorityRepo {
   url: string;
   checkedAt: string; // ISO; when the evidence was recorded
   checks: CheckResult[]; // only checks in the finding's state (fail or unknown)
+  exception?: AcceptedException; // on a ranked failure: why it is no longer accepted
 }
 
 /** A practice that active repositories fail, grouped across the portfolio. */
 export interface PriorityAction {
   practice: PracticeSummary;
   repos: PriorityRepo[]; // active repositories failing it, by name
-  evaluated: number; // active repositories with a definite pass or fail result
+  evaluated: number; // active repositories that pass or count as failing; accepted ones are neither
 }
 
 /** A practice Shipshape couldn't check; never ranked against failures. */
 export interface UnknownFinding {
   practice: PracticeSummary;
   repos: PriorityRepo[];
+}
+
+/** Repositories whose failure of a practice was accepted, each with its reason. */
+export interface ExceptionFinding {
+  practice: PracticeSummary;
+  repos: Array<PriorityRepo & { exception: AcceptedException }>;
 }
 
 // GET /app/api/priorities?owner=&limit=
@@ -123,6 +160,8 @@ export interface PrioritiesResponse {
   actions: PriorityAction[];
   remaining: number; // ranked actions left out by the limit
   unknown: UnknownFinding[];
+  accepted: ExceptionFinding[]; // failures left out of the ranking on purpose
+  notNeeded: ExceptionFinding[]; // exceptions to remove: the repository passes or is exempt
   unchecked: number; // active repositories not yet checked against every valid practice
   excluded: number; // forks and archived repositories left out of the ranking
 }
@@ -133,12 +172,30 @@ export interface PrioritiesResponse {
 //   custom practice: removes its folder. Built-in: replaces its folder with a `disabled` marker.
 // POST /app/api/practices/:id/reset → 200 CatalogWriteResponse
 //   removes the catalog folder of a built-in, undoing an override or turning it back on.
+// PUT /app/api/repos/:owner/:name/exceptions/:practiceId   body: SaveExceptionRequest
+// → 200 SaveExceptionResponse | 400 | 404 | 409 when the reviewed failure is no longer current
+// DELETE /app/api/repos/:owner/:name/exceptions/:practiceId → 200 { removed: boolean }
 // POST /app/api/refresh  body: { repo?: "owner/name" } → 202 { queued: number }
 
 export interface SavePracticeRequest {
   yaml: string;
   instructions?: string | null;
   files?: Array<{ path: string; content: string }>;
+}
+
+/** Accepts the current failure, or replaces the reason and end date it was accepted with. */
+export interface SaveExceptionRequest {
+  reason: string;
+  until: string | null; // YYYY-MM-DD, today (UTC) or later
+  checkedAt: string; // the failing result's checkedAt, so only reviewed evidence is accepted
+}
+
+export interface SaveExceptionResponse {
+  exception: AcceptedException;
+}
+
+export interface RemoveExceptionResponse {
+  removed: boolean;
 }
 
 export interface CatalogWriteResponse {

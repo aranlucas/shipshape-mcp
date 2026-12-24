@@ -5,6 +5,14 @@ import { runCheck } from "../../practices/checks";
 import type { CatalogPractice } from "../../practices/catalog-definition";
 import type { RepoSnapshot } from "../../practices/snapshot";
 import { applies } from "../../practices/applies";
+import {
+  applyException,
+  practiceVersion,
+  utcDay,
+  type FailingCheck,
+  type StoredException,
+} from "../../practices/exceptions";
+import type { EvaluatedCell } from "../../practices/store";
 import type {
   CellResult,
   CheckResult,
@@ -14,6 +22,7 @@ import type {
   PracticeSummary,
   RepoDetailResponse,
   RepoSummary,
+  ResultState,
 } from "../../api/contract.ts";
 
 // Development-only data in the shape of src/api/contract.ts. Organization
@@ -166,7 +175,7 @@ const EXEMPLARY = new Set(["aranlucas/shipshape-mcp", "aranlucas/oxforge"]);
 const CHECKED_AT = "2026-10-15T15:12:00.000Z";
 
 interface Evaluated {
-  cell: CellResult;
+  cell: EvaluatedCell;
   checks: CheckResult[];
 }
 
@@ -301,6 +310,79 @@ export interface FixtureStore {
   results: Map<string, Map<string, Evaluated>>;
   catalogSha: string;
   pending: number;
+  exceptions: Map<string, StoredException>;
+}
+
+export const pairKey = (repo: string, practiceId: string) => `${repo}\n${practiceId}`;
+
+export function failingChecks(checks: CheckResult[]): FailingCheck[] {
+  return checks.flatMap(({ state, label }, position) =>
+    state === "fail" ? [{ position, label }] : [],
+  );
+}
+
+type ExceptionSeed = [repo: string, practiceId: string, reason: string, until: string | null];
+
+/** One accepted failure, one that ended, and one whose repository passes now. */
+const EXCEPTIONS: ExceptionSeed[] = [
+  [
+    "sidequest-labs/thesis-notes",
+    "required-package-scripts",
+    "LaTeX project. It has no package scripts and never will.",
+    null,
+  ],
+  [
+    "aranlucas/garmin-friend-finder",
+    "husky-lint-staged",
+    "Prototype. Add the hook if it survives November.",
+    "2026-11-30",
+  ],
+  [
+    "aranlucas/shipshape-mcp",
+    "portless-local-dev",
+    "Waiting for Portless to support the Worker dev server.",
+    null,
+  ],
+];
+
+function seedExceptions(): FixtureStore["exceptions"] {
+  return new Map(
+    EXCEPTIONS.map(([repo, practiceId, reason, until]) => {
+      const definition = PRACTICES.find((seed) => seed.summary.id === practiceId)?.definition;
+
+      return [
+        pairKey(repo, practiceId),
+        {
+          reason,
+          until,
+          practiceVersion: (definition && practiceVersion(definition)) ?? "",
+          acceptedChecks: definition?.parsed.ok
+            ? definition.parsed.practice.checks.map((_, position) => position)
+            : [],
+          acceptedAt: CHECKED_AT,
+        },
+      ];
+    }),
+  );
+}
+
+export function currentCell(
+  store: FixtureStore,
+  repo: string,
+  practiceId: string,
+  value: Evaluated,
+): CellResult {
+  const stored = store.exceptions.get(pairKey(repo, practiceId));
+  const seed = store.practices.find((item) => item.summary.id === practiceId);
+
+  return stored
+    ? applyException(stored, {
+        cell: value.cell,
+        failing: failingChecks(value.checks),
+        practiceVersion: seed ? practiceVersion(seed.definition) : null,
+        today: utcDay(),
+      })
+    : value.cell;
 }
 
 export function createStore(): FixtureStore {
@@ -315,6 +397,7 @@ export function createStore(): FixtureStore {
     results: evaluateAll(),
     catalogSha: "3f9a2c1d7e5b4a6c8d0e2f1a3b5c7d9e0f2a4b6c",
     pending: 0,
+    exceptions: seedExceptions(),
   };
 }
 
@@ -322,7 +405,9 @@ export function overview(store: FixtureStore): OverviewResponse {
   const results: OverviewResponse["results"] = {};
 
   for (const [repo, row] of store.results) {
-    results[repo] = Object.fromEntries([...row].map(([id, value]) => [id, value.cell]));
+    results[repo] = Object.fromEntries(
+      [...row].map(([id, value]) => [id, currentCell(store, repo, id, value)]),
+    );
   }
 
   return {
@@ -363,7 +448,9 @@ export function repoDetail(store: FixtureStore, fullName: string): RepoDetailRes
 
       return {
         practice: summary,
-        result: value?.cell ?? { state: "unknown", checkedAt: null, failing: 0, unknown: 0 },
+        result: value
+          ? currentCell(store, fullName, summary.id, value)
+          : { state: "unknown", checkedAt: null, failing: 0, unknown: 0 },
         checks: value?.checks ?? [],
         headSha: value ? "a".repeat(40) : null,
         catalogSha: value ? store.catalogSha : null,
@@ -379,18 +466,26 @@ export function practiceDetail(store: FixtureStore, id: string): PracticeDetailR
     return null;
   }
 
-  const counts: Record<PracticeState, number> = {
+  const counts: Record<ResultState, number> = {
     pass: 0,
     fail: 0,
+    accepted: 0,
     unknown: 0,
     not_applicable: 0,
   };
 
-  for (const row of store.results.values()) {
-    const state = row.get(id)?.cell.state;
+  const exceptions: PracticeDetailResponse["exceptions"] = [];
 
-    if (state) {
+  for (const [repo, row] of store.results) {
+    const value = row.get(id);
+
+    if (value) {
+      const { state, exception } = currentCell(store, repo, id, value);
       counts[state] += 1;
+
+      if (exception) {
+        exceptions.push({ repo, state, exception });
+      }
     }
   }
 
@@ -402,5 +497,6 @@ export function practiceDetail(store: FixtureStore, id: string): PracticeDetailR
     instructions: seed?.instructions ?? null,
     files: seed?.files ?? [],
     counts,
+    exceptions,
   };
 }

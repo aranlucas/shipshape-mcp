@@ -90,11 +90,12 @@ export function createPracticesServer(env: AppEnv): McpServer {
     "practices_overview",
     {
       title: "Practices overview",
-      description: "Summarize tracked repositories and practice results.",
+      description:
+        "Summarize tracked repositories and practice results. An accepted result is a failure the owner decided to keep, with the reason; it is not a pass and needs no fix.",
       inputSchema: z.strictObject({
         owner: GitHubOwnerInputSchema.optional().describe("Filter by repository owner"),
         state: z
-          .enum(["pass", "fail", "unknown", "not_applicable"])
+          .enum(["pass", "fail", "accepted", "unknown", "not_applicable"])
           .optional()
           .describe("Keep only cells with this state"),
       }),
@@ -137,7 +138,8 @@ export function createPracticesServer(env: AppEnv): McpServer {
     "repo_practices",
     {
       title: "Repository practices",
-      description: "Show practice results and checks for one tracked repository.",
+      description:
+        "Show practice results and checks for one tracked repository, with the reason for each accepted failure.",
       inputSchema: RepoInputSchema,
       annotations: READ_ONLY_ANNOTATIONS,
     },
@@ -163,7 +165,8 @@ export function createPracticesServer(env: AppEnv): McpServer {
     "practice_detail",
     {
       title: "Practice detail",
-      description: "Show a practice definition and its result counts.",
+      description:
+        "Show a practice definition, its result counts and the repositories whose failure was accepted.",
       inputSchema: z.strictObject({ id: z.string().min(1).max(64) }),
       annotations: READ_ONLY_ANNOTATIONS,
     },
@@ -175,7 +178,7 @@ export function createPracticesServer(env: AppEnv): McpServer {
     {
       title: "Maintenance priorities",
       description:
-        "Rank the practices active repositories fail, most repositories affected first, with the failing checks as evidence. Checks Shipshape couldn't run are listed separately and never ranked. Forks and archived repositories are left out.",
+        "Rank the practices active repositories fail, most repositories affected first, with the failing checks as evidence. Failures the owner accepted are listed separately with their reasons and need no fix. Checks Shipshape couldn't run are listed separately and never ranked. Forks and archived repositories are left out.",
       inputSchema: z.strictObject({
         owner: GitHubOwnerInputSchema.optional().describe("Filter by repository owner"),
         limit: z

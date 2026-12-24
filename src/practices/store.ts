@@ -1,4 +1,4 @@
-import type { CellResult, CheckResult, RepoSummary } from "../api/contract";
+import type { CellResult, CheckResult, PracticeState, RepoSummary } from "../api/contract";
 import type { Catalog } from "./catalog-definition";
 import {
   evaluationGuardSql,
@@ -236,10 +236,13 @@ export function readCatalogRow(db: D1Database): Promise<StoredCatalogRow | null>
     .first<StoredCatalogRow>();
 }
 
+/** A result as evaluated. Accepted exceptions are applied when it is read, never stored in it. */
+export type EvaluatedCell = Omit<CellResult, "state" | "exception"> & { state: PracticeState };
+
 export interface StoredResult {
   repo: string;
   practiceId: string;
-  cell: CellResult;
+  cell: EvaluatedCell;
   checks: CheckResult[];
   headSha: string | null;
   catalogSha: string | null;
@@ -249,7 +252,7 @@ export interface StoredResult {
 interface ResultInput {
   repo: string;
   practiceId: string;
-  state: CellResult["state"];
+  state: PracticeState;
   failing: number;
   unknown: number;
   checks: string;
@@ -316,7 +319,7 @@ async function writeResultInputs(
 interface ResultRow {
   repo_full_name: string;
   practice_id: string;
-  state: CellResult["state"];
+  state: PracticeState;
   failing: number;
   unknown: number;
   checks_json: string;
@@ -341,8 +344,8 @@ type ResultSummaryRow = Pick<
 
 export type StoredResultSummary = Pick<StoredResult, "repo" | "practiceId" | "cell" | "catalogSha">;
 
-function cellFromRow(row: ResultSummaryRow): CellResult {
-  const cell: CellResult = {
+function cellFromRow(row: ResultSummaryRow): EvaluatedCell {
+  const cell: EvaluatedCell = {
     state: row.state,
     checkedAt: row.checked_at,
     failing: row.failing,

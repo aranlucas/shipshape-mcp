@@ -3,11 +3,12 @@ import type { JsonValue } from "@test/helpers/json";
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CellResult } from "@/api/contract";
+import type { PracticeState } from "@/api/contract";
 import type { AppEnv } from "@/env";
 import { evaluateRepository } from "@/practices/evaluate";
 import { type Catalog, type CatalogPractice, readStoredCatalog } from "@/practices/catalog";
 import {
+  type EvaluatedCell,
   type StoredRepository,
   type StoredResult,
   deleteResultsNotIn,
@@ -96,17 +97,17 @@ function catalog(practices: CatalogPractice[], sha = catalogSha): Catalog {
 }
 
 function cell(
-  state: CellResult["state"],
+  state: PracticeState,
   checkedAt: string | null = null,
   failing = 0,
   unknown = 0,
-): CellResult {
+): EvaluatedCell {
   return { state, checkedAt, failing, unknown };
 }
 
 function storedRow(
   practiceId: string,
-  state: CellResult["state"] = "pass",
+  state: PracticeState = "pass",
   checkedAt: string | null = oldCheckedAt,
 ): StoredResult {
   return {

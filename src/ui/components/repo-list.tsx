@@ -46,6 +46,15 @@ function RepoNote({ overview, tally }: RepoNoteProps) {
       return <p className="repo-note">Not fully checked yet</p>;
     }
 
+    if (tally.accepted > 0) {
+      return (
+        <p className="repo-note">
+          Follows {tally.following} of {tally.applies} practices that apply; {tally.accepted}{" "}
+          accepted
+        </p>
+      );
+    }
+
     return (
       <p className="repo-note">
         {tally.applies === 0
@@ -130,6 +139,8 @@ export function RepoList({ overview, practices, groups, selected, highlight }: R
                     <span className="marks">
                       {practices.map((practice, index) => {
                         const state = cellState(overview, repo.fullName, practice.id);
+                        const cell = overview.results[repo.fullName]?.[practice.id];
+                        const exception = cell?.exception;
 
                         const firstSettings =
                           practice.kind === "settings" && practices[index - 1]?.kind === "files";
@@ -138,11 +149,15 @@ export function RepoList({ overview, practices, groups, selected, highlight }: R
                           <span
                             key={practice.id}
                             className={`mark-slot${firstSettings ? " group-start" : ""}${highlight === practice.id ? " is-highlighted" : ""}`}
-                            title={`${practice.title}: ${STATE_WORDS[state]}`}
+                            title={
+                              state === "accepted" && exception
+                                ? `${practice.title}: Accepted. ${exception.reason}`
+                                : `${practice.title}: ${STATE_WORDS[state]}`
+                            }
                           >
                             <StateMark
                               state={state}
-                              loading={overview.results[repo.fullName]?.[practice.id]?.retrying}
+                              loading={cell?.retrying}
                               label={`${practice.title}: ${STATE_WORDS[state]}`}
                             />
                           </span>

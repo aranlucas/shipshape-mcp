@@ -36,6 +36,45 @@ and the bundled practice instructions for specific limits. Schema and supported
 options live in [schema.ts](../src/practices/schema.ts); examples live in
 [`catalog-seed/practices/`](../catalog-seed/practices).
 
+## Accepted exceptions
+
+The owner can accept one repository failing one practice. Evaluation knows
+nothing about it: results are stored as evaluated, and
+[exceptions.ts](../src/practices/exceptions.ts) applies exceptions when the
+dashboard or MCP reads them. An accepted failure is reported as `accepted`, a
+state of its own, so no count or filter can mistake it for a pass or a failure.
+
+Exceptions live in D1, not in the catalog repository. Every catalog commit
+changes the catalog version, which hides all stored results and requeues every
+repository, so accepting one failure there would recheck the whole portfolio.
+It would also need a GitHub write for each edit. The cost is that D1 keeps no
+history of past reasons, and losing the database loses them. Rows are not deleted
+with results or when a repository leaves the inventory, because lost access is
+often temporary and a reason cannot be recomputed.
+
+An exception records what was accepted: a hash of the practice's checks and the
+templates they compare against, and which checks were failing. The status is
+worked out on each read, so no job has to run when an end date passes:
+
+| Status             | When                                                | Shown as     |
+| ------------------ | --------------------------------------------------- | ------------ |
+| `active`           | The same checks fail                                | `accepted`   |
+| `not_needed`       | The repository passes or the practice doesn't apply | as evaluated |
+| `expired`          | The end date, in UTC, has passed                    | `fail`       |
+| `practice_changed` | The practice's checks or templates changed          | `fail`       |
+| `new_failures`     | A check fails that didn't when it was accepted      | `fail`       |
+| `unverified`       | Evidence is unavailable or not collected yet        | `unknown`    |
+
+A reopened failure keeps its reason and says why it counts again. Title,
+summary, instructions and applicability changes don't reopen it. A check that
+already failed stays accepted even if it later fails for a different reason;
+its current evidence stays visible.
+
+Saving is one guarded statement: it matches the check time of the failure the
+owner reviewed, so a newer result is refused with `409` instead of accepted
+unseen. MCP only reads exceptions. An agent asked to fix a failure could
+otherwise accept it instead, and the reason would read as the owner's decision.
+
 ## Catalog versions and invalidation
 
 The [catalog setup guide](setup.md#5-create-the-private-catalog-repository)

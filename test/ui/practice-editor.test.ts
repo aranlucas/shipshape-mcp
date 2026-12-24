@@ -25,6 +25,8 @@ beforeEach(() => {
     actions: [],
     remaining: 0,
     unknown: [],
+    accepted: [],
+    notNeeded: [],
     unchecked: 0,
     excluded: 0,
   });

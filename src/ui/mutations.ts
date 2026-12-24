@@ -1,6 +1,6 @@
 import { mutationOptions, type QueryClient } from "@tanstack/react-query";
-import type { SavePracticeRequest } from "../api/contract";
-import { api } from "./api";
+import type { SaveExceptionRequest, SavePracticeRequest } from "../api/contract";
+import { api, ApiError } from "./api";
 import { practiceQuery, queryKeys } from "./queries";
 
 interface SaveVariables {
@@ -14,6 +14,36 @@ function invalidateCatalog(client: QueryClient) {
     client.invalidateQueries({ queryKey: queryKeys.repos }),
     client.invalidateQueries({ queryKey: queryKeys.practices }),
   ]);
+}
+
+interface ExceptionPair {
+  repo: string;
+  practiceId: string;
+}
+
+interface SaveExceptionVariables extends ExceptionPair {
+  body: SaveExceptionRequest;
+}
+
+export function saveExceptionMutationOptions(client: QueryClient) {
+  return mutationOptions({
+    mutationFn: ({ repo, practiceId, body }: SaveExceptionVariables) =>
+      api.saveException(repo, practiceId, body),
+    onSuccess: () => invalidateCatalog(client),
+    onError: async (error) => {
+      // The reviewed result is no longer current: load the one that replaced it.
+      if (error instanceof ApiError && error.status === 409) {
+        await invalidateCatalog(client);
+      }
+    },
+  });
+}
+
+export function removeExceptionMutationOptions(client: QueryClient) {
+  return mutationOptions({
+    mutationFn: ({ repo, practiceId }: ExceptionPair) => api.removeException(repo, practiceId),
+    onSuccess: () => invalidateCatalog(client),
+  });
 }
 
 export function refreshMutationOptions(client: QueryClient) {
