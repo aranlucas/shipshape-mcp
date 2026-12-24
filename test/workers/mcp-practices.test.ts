@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { AppEnv } from "@/env";
 import { createPracticesServer } from "@/mcp";
+import { saveException } from "@/practices/exceptions";
 import { parsePractice } from "@/practices/schema";
 import {
   upsertRepositories,
@@ -266,6 +267,80 @@ describe("practice MCP tools", () => {
     } finally {
       await client.close();
       await server.close();
+    }
+  });
+
+  it("counts only the requested practice's current results in tracked repositories", async () => {
+    const husky = practice("husky", validYaml);
+    const checkedAt = "2026-10-15T12:30:00.000Z";
+    const failingCheck = {
+      type: "file-exists",
+      label: "Hook exists",
+      state: "fail" as const,
+      path: ".husky/pre-commit",
+      expected: null,
+      actual: null,
+      detail: null,
+    };
+    const result = (
+      repo: string,
+      practiceId: string,
+      state: "pass" | "fail" | "not_applicable",
+      sha = catalogSha,
+    ) => ({
+      repo,
+      practiceId,
+      cell: { state, checkedAt, failing: state === "fail" ? 1 : 0, unknown: 0 },
+      checks: state === "fail" ? [failingCheck] : [],
+      headSha: "h".repeat(40),
+      catalogSha: sha,
+    });
+    const stale = "b".repeat(40);
+
+    await upsertRepositories(
+      appEnv.DB,
+      ["accepted", "excluded", "stale"].map((name) => repository(`aranlucas/${name}`)),
+      checkedAt,
+    );
+    await writeResults(appEnv.DB, [
+      result("aranlucas/accepted", "husky", "fail"),
+      result("aranlucas/excluded", "husky", "not_applicable"),
+      result("aranlucas/stale", "husky", "pass", stale),
+      result("other/repo", "husky", "pass"),
+      // Neither another practice nor an untracked repository may be counted.
+      result("aranlucas/zeta", "broken", "pass"),
+      result("aranlucas/untracked", "husky", "pass"),
+    ]);
+    const exception = await saveException(appEnv.DB, {
+      repo: "aranlucas/accepted",
+      practice: husky,
+      catalogSha,
+      checkedAt,
+      reason: "Throwaway project",
+      until: null,
+    });
+    const { client, server } = await connect();
+
+    try {
+      const detail = PracticeDetailResponseSchema.parse(
+        jsonPayload(await client.callTool({ name: "practice_detail", arguments: { id: "husky" } })),
+      );
+
+      // alpha fails; zeta was never checked and stale was checked against another catalog.
+      expect(detail.counts).toEqual({
+        pass: 1,
+        fail: 1,
+        accepted: 1,
+        unknown: 2,
+        not_applicable: 1,
+      });
+      expect(detail.exceptions).toEqual([
+        { repo: "aranlucas/accepted", state: "accepted", exception },
+      ]);
+    } finally {
+      await client.close();
+      await server.close();
+      await appEnv.DB.prepare("DELETE FROM accepted_exceptions").run();
     }
   });
 });
