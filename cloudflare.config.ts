@@ -1,8 +1,11 @@
-import { DAILY_SWEEP_CRON, GITHUB_API_VERSION } from "./src/deployment-settings.ts";
 import { bindings, defineConfig, triggers } from "cf/config";
 import manifest from "./package.json" with { type: "json" };
 import * as entrypoint from "./src/index" with { type: "cf-worker" };
 import { deploymentResources } from "./src/deployment-resources.ts";
+
+// Vite's dev server refuses to load any file this config imports, so never import a module the
+// Worker also uses. The Worker reads shared values, such as this one, from its bindings.
+const DAILY_SWEEP_CRON = "0 13 * * *";
 
 export default defineConfig(({ isPreview, mode: buildMode }) => {
   // A native Preview can use Vite's default production mode.
@@ -56,7 +59,7 @@ export default defineConfig(({ isPreview, mode: buildMode }) => {
               triggers.scheduled({ schedule: "* * * * *" }),
             ],
       env: {
-        GITHUB_API_VERSION: bindings.text(GITHUB_API_VERSION),
+        DAILY_SWEEP_CRON: bindings.text(DAILY_SWEEP_CRON),
         PREVIEW_READ_ONLY: bindings.text(resources.readOnly),
         PUBLIC_ORIGIN: bindings.text(
           mode === "preview"

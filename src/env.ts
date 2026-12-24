@@ -17,6 +17,8 @@ export interface AppEnv {
   /** Static dashboard bundle (public/app); absent in unit tests. */
   ASSETS?: Fetcher;
   DB: D1Database;
+  /** Set in cloudflare.config.ts, which also uses it for the cron trigger. */
+  DAILY_SWEEP_CRON: string;
   EVALUATIONS: Queue<EvaluationMessage>;
   WEBHOOKS: Queue<WebhookMessage>;
   PREVIEW_READ_ONLY?: string;

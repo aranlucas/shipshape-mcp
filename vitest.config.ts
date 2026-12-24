@@ -16,7 +16,16 @@ export default defineConfig({
           name: "node",
           pool: "vmThreads",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/workers/**"],
+          exclude: ["test/workers/**", "test/dev-server.test.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "dev-server",
+          // The Cloudflare plugin checks file errors with instanceof, which fails across VM contexts.
+          pool: "forks",
+          include: ["test/dev-server.test.ts"],
         },
       },
       {
