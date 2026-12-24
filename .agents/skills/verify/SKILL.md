@@ -15,7 +15,7 @@ Run everything from the repository root in one zsh shell, after `pnpm install`.
 EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; STATE=.cloudflare/verify; MCP=http://127.0.0.1:5310; UI=http://127.0.0.1:5200/app
 export MCP_STORAGE_DIR=$EVIDENCE/inspector
 DB=$(node -p "require('./package.json').config.d1DatabaseId")
-ports() { lsof -nP -iTCP:5310 -iTCP:5200 -sTCP:LISTEN; }
+ports() { lsof -nP -iTCP:5310,5200 -sTCP:LISTEN; }
 worker() { exec node_modules/.bin/vite -c e2e/verify/vite.config.ts; }
 dashboard() { exec node_modules/.bin/vite --config vite.ui.config.ts --host 127.0.0.1; }
 up() { curl -sf -m 5 -o /dev/null --retry 40 --retry-delay 1 --retry-connrefused $1; }

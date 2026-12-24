@@ -9,7 +9,7 @@ The owner can accept a failure in one repository, with a reason. It then shows a
 
 ## How to get to it (user POV)
 
-Open a repository from the dashboard and choose **Accept failure** next to a failing practice.
+Open a repository from the dashboard and choose **Accept this failure** next to a failing practice.
 
 ## Driving it with playwright-cli
 
