@@ -79,7 +79,7 @@ pw close
 kill $DASH_PID; wait $DASH_PID   # one at a time: servers that stop together can leave a route entry behind
 kill $WORKER_PID; wait $WORKER_PID
 portless list --json   # expect no routes
-portless proxy stop
+[ -s "$PORTLESS_STATE_DIR/proxy.pid" ] && portless proxy stop
 rm -rf "${RUN:?}"
 ls -d $EVIDENCE && git status --short
 ```
