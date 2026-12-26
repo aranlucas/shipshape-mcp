@@ -58,6 +58,7 @@ if (stage === process.env.FAIL_COMMAND) process.exit(42);
       scripts: {
         ...manifest.scripts,
         build: "build",
+        "ui:build": "build ui",
       },
     }),
   );
@@ -127,6 +128,17 @@ describe("production release", () => {
 });
 
 describe("ordinary Cloudflare commands", () => {
+  it("checks both Worker modes with one dashboard build and no writes", () => {
+    const result = deploy({ script: "check:build" });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.commands).toEqual([
+      ["build", "ui"],
+      ["cf", "build", "--mode", "preview"],
+      ["cf", "build"],
+      preflight,
+    ]);
+  });
+
   it("deploys the existing artifact without building or migrating", () => {
     const result = deploy({ script: "deploy" });
     expect(result.status, result.stderr).toBe(0);
