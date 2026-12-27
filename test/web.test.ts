@@ -83,7 +83,8 @@ async function beginLogin(env: OAuthEnv, claims: JWTPayload = {}) {
 
   const login = await webHandler(new Request(`${ORIGIN}/app/login`), env);
   const authorize = new URL(login.headers.get("Location") ?? "");
-  const browser = cookie(login, "__Host-shipshape-web-login");
+  const cookieName = "__Host-shipshape-web-login-" + authorize.searchParams.get("state");
+  const browser = cookie(login, cookieName);
   const callbackUrl = new URL(authorize.searchParams.get("redirect_uri") ?? "");
   callbackUrl.search = new URLSearchParams({
     code: "auth-authorization-code",
@@ -94,14 +95,13 @@ async function beginLogin(env: OAuthEnv, claims: JWTPayload = {}) {
   function finish(url = callbackUrl, browserCookie: string | null = browser) {
     return webHandler(
       new Request(url, {
-        headers:
-          browserCookie === null ? {} : { Cookie: `__Host-shipshape-web-login=${browserCookie}` },
+        headers: browserCookie === null ? {} : { Cookie: `${cookieName}=${browserCookie}` },
       }),
       env,
     );
   }
 
-  return { login, authorize, browser, callbackUrl, finish, fetchMock, requests };
+  return { login, authorize, browser, callbackUrl, finish, fetchMock, requests, cookieName };
 }
 
 describe("website companion", () => {
@@ -273,7 +273,7 @@ describe("website companion", () => {
     const callback = await finish();
 
     expect(callback.status).toBe(status);
-    expect(callback.headers.get("Set-Cookie")).toContain("__Host-shipshape-web-login=");
+    expect(callback.headers.get("Set-Cookie")).toContain("__Host-shipshape-web-login-");
     expect(callback.headers.get("Set-Cookie")).not.toContain("__Host-shipshape-session=");
   });
 
@@ -304,6 +304,23 @@ describe("website companion", () => {
 
     expect((await finish()).status).toBe(400);
     expect(requests.some((request) => request.url.endsWith("/oauth2/token"))).toBe(false);
+  });
+
+  it("keeps overlapping dashboard sign-ins independent", async () => {
+    const { env } = environment();
+    const first = await beginLogin(env);
+    const second = await beginLogin(env);
+    expect(first.cookieName).not.toBe(second.cookieName);
+
+    const headers = {
+      Cookie:
+        first.cookieName + "=" + first.browser + "; " + second.cookieName + "=" + second.browser,
+    };
+
+    const completed = await webHandler(new Request(first.callbackUrl, { headers }), env);
+    expect(completed.status).toBe(302);
+    expect(completed.headers.get("Set-Cookie")).not.toContain(second.cookieName);
+    expect((await second.finish()).status).toBe(302);
   });
 
   it("rejects a successful callback replay", async () => {

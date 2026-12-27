@@ -160,6 +160,20 @@ describe("external Auth resource server", () => {
     expect(response.headers.get("Location")).toBeNull();
   });
 
+  it("binds discovery and challenges to the Shipshape custom host", async () => {
+    const origin = "https://shipshape.lucasarango.space";
+    const config = { PUBLIC_ORIGIN: "https://shipshape-mcp.aranlucas.workers.dev" };
+    const path = "/.well-known/oauth-protected-resource/mcp";
+    const metadata = await dispatch(origin + path, {}, config);
+    expect(await metadata.json()).toMatchObject({ resource: origin + "/mcp" });
+    const response = await dispatch(
+      origin + "/mcp",
+      { headers: { Host: new URL(origin).hostname } },
+      config,
+    );
+    expect(response.headers.get("WWW-Authenticate")).toContain(origin + path);
+  });
+
   it("advertises the preview resource and callback while retaining the central issuer", async () => {
     const origin = "https://branch-shipshape.example";
     const previewEnv = { PUBLIC_ORIGIN: "" };
@@ -395,7 +409,8 @@ describe("external Auth resource server", () => {
     const login = await dispatch(new URL("/app/login", MCP_RESOURCE));
     expect(login.status).toBe(302);
     const authorize = new URL(login.headers.get("Location") ?? "");
-    const browser = cookie(login, "__Host-shipshape-web-login");
+    const cookieName = "__Host-shipshape-web-login-" + authorize.searchParams.get("state");
+    const browser = cookie(login, cookieName);
     const callback = new URL(authorize.searchParams.get("redirect_uri") ?? "");
     callback.search = new URLSearchParams({
       code: "worker-auth-code",
@@ -403,7 +418,7 @@ describe("external Auth resource server", () => {
       state: authorize.searchParams.get("state") ?? "",
     }).toString();
     const completed = await dispatch(callback, {
-      headers: { Cookie: `__Host-shipshape-web-login=${browser}` },
+      headers: { Cookie: `${cookieName}=${browser}` },
     });
     expect(completed.status).toBe(302);
     expect(completed.headers.get("Location")).toBe("/app");
@@ -413,8 +428,7 @@ describe("external Auth resource server", () => {
     });
     expect(await page.text()).toContain("Signed in as <strong>@aranlucas</strong>");
     expect(
-      (await dispatch(callback, { headers: { Cookie: `__Host-shipshape-web-login=${browser}` } }))
-        .status,
+      (await dispatch(callback, { headers: { Cookie: `${cookieName}=${browser}` } })).status,
     ).toBe(400);
     expect(outgoing.some((request) => request.url.includes("github.com"))).toBe(false);
   });
