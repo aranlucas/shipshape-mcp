@@ -16,7 +16,7 @@ the dashboard and MCP show stored evidence as `pass`, `fail`, `unknown`, or
 
 ```bash
 codex mcp add shipshape \
-  --url https://shipshape-mcp.aranlucas.workers.dev/mcp \
+  --url https://shipshape.lucasarango.space/mcp \
   --oauth-client-registration auto
 ```
 
