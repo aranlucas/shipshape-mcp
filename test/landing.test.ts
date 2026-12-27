@@ -9,8 +9,10 @@ describe("public landing handlers", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("text/html");
     expect(response.headers.get("Content-Security-Policy")).toBe(
-      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'",
+      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; img-src 'self'",
     );
+    expect(body).toContain('rel="icon" href="/app/assets/shipshape.svg"');
+    expect(body).toContain('rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png"');
     expect(body).not.toContain("<script");
     expect(body).toContain(
       "Shipshape checks Lucas's engineering practices across his repositories.",
@@ -37,7 +39,7 @@ describe("public landing handlers", () => {
     expect(await privacy.text()).toContain("Privacy");
     expect(privacy.headers.get("X-Frame-Options")).toBe("DENY");
     expect(privacy.headers.get("Content-Security-Policy")).toBe(
-      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'",
+      "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; img-src 'self'",
     );
   });
 

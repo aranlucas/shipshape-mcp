@@ -1,8 +1,10 @@
-import { securityHeaders } from "./oauth-security";
+import { CONTENT_SECURITY_POLICY, securityHeaders } from "./oauth-security";
 import { APP_CSS, STYLES_PATH } from "./styles";
 
 const HEAD = `<meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="/app/assets/shipshape.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png">
     <link rel="stylesheet" href="${STYLES_PATH}">`;
 
 const LANDING_PAGE = `<!doctype html>
@@ -10,6 +12,16 @@ const LANDING_PAGE = `<!doctype html>
   <head>
     ${HEAD}
     <meta name="description" content="Shipshape checks Lucas's engineering practices across his repositories.">
+    <link rel="canonical" href="https://shipshape.lucasarango.space/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Shipshape — personal engineering practices" />
+    <meta property="og:description" content="Check the evidence behind each repository’s engineering practices." />
+    <meta property="og:url" content="https://shipshape.lucasarango.space/" />
+    <meta property="og:image" content="https://shipshape.lucasarango.space/cover.jpg" />
+    <meta property="og:image:width" content="1440" />
+    <meta property="og:image:height" content="614" />
+    <meta property="og:image:alt" content="A harbor crane loads a container onto a cargo ship." />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>Shipshape — personal engineering practices</title>
   </head>
   <body>
@@ -110,6 +122,7 @@ export function methodNotAllowed(allow = "GET"): Response {
 
 function htmlResponse(body: string, status = 200): Response {
   const headers = securityHeaders();
+  headers.set("Content-Security-Policy", `${CONTENT_SECURITY_POLICY}; img-src 'self'`);
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
 

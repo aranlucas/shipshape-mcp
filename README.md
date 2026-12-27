@@ -3,21 +3,27 @@
 [![CI](https://github.com/aranlucas/shipshape-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/aranlucas/shipshape-mcp/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/aranlucas/shipshape-mcp)](LICENSE)
 
+[Open Shipshape](https://shipshape.lucasarango.space/) · [Owner dashboard](https://shipshape.lucasarango.space/app) · [Privacy](https://shipshape.lucasarango.space/privacy)
+
 Shipshape checks Lucas's engineering practices across personal and organization
 repositories, including private repositories. A GitHub App reads repositories;
 the dashboard and MCP show stored evidence as `pass`, `fail`, `unknown`, or
 `not_applicable`. Only the configured owner can sign in.
 
+![A harbor crane loads a container onto a cargo ship.](public/cover.jpg)
+
 ## Connect
 
 ```bash
 codex mcp add shipshape \
-  --url https://shipshape-mcp.aranlucas.workers.dev/mcp \
+  --url https://shipshape.lucasarango.space/mcp \
   --oauth-client-registration auto
 ```
 
-Connect GitHub on the [Auth account page](https://auth.aranlucas.workers.dev/account),
-then sign in to the [dashboard](https://shipshape-mcp.aranlucas.workers.dev/app) or MCP.
+Connect GitHub on the [Auth account page](https://auth.lucasarango.space/account),
+then sign in to the [dashboard](https://shipshape.lucasarango.space/app) or MCP.
+
+The dashboard uses the custom domain. For MCP, keep the Workers endpoint shown above so the connection uses the registered OAuth resource.
 
 Built-in practices ship from [`catalog-seed/practices/`](catalog-seed/practices). The
 private `aranlucas/practices` repository holds only overrides, custom practices and
@@ -69,7 +75,7 @@ For your own instance:
 4. Export `GITHUB_APP_ID`, `CATALOG_REPO`, `PUBLIC_ORIGIN` and
    `ALLOWED_INSTALLATION_ACCOUNTS` (numeric GitHub account IDs) before building. Queue
    names and defaults are in `cloudflare.config.ts`.
-5. In the [Auth service](https://github.com/sidequest-labs/auth), declare the resource
+5. In the [Auth service](https://auth.lucasarango.space/), declare the resource
    `<origin>/mcp` with scope `shipshape:access`, and allow public PKCE clients for it.
 6. Set the Worker secrets `OWNER_SUB` (the owner's exact Auth user ID; blank denies
    access), `GITHUB_APP_PRIVATE_KEY` and `GITHUB_WEBHOOK_SECRET`.

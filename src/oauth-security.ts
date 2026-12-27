@@ -78,7 +78,7 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#x27;");
 }
 
-const CONTENT_SECURITY_POLICY =
+export const CONTENT_SECURITY_POLICY =
   "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'";
 
 export function securityHeaders(): Headers {
