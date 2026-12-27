@@ -5,7 +5,7 @@ import { authSettings, validateAccessToken } from "../auth/better-auth";
 import { MCP_SCOPE } from "../config";
 import { CALLBACK_PATH, callbackUrl, type OAuthEnv } from "../oauth";
 import { getCookie } from "../oauth-security";
-import { LOGIN_COOKIE_NAME, consumeLoginState, createLoginState } from "./session";
+import { loginCookieName, consumeLoginState, createLoginState } from "./session";
 
 const ClientSchema = z.object({ client_id: z.string().min(1).max(2048) });
 
@@ -98,13 +98,18 @@ export async function startDashboardLogin(request: Request, env: OAuthEnv) {
     await oauth.calculatePKCECodeChallenge(codeVerifier),
   );
 
-  return { authorize, browser };
+  return { authorize, browser, state };
 }
 
 export async function completeDashboardLogin(request: Request, env: OAuthEnv) {
   const url = new URL(request.url);
   const state = url.searchParams.get("state");
-  const login = await consumeLoginState(env.OAUTH_KV, state, getCookie(request, LOGIN_COOKIE_NAME));
+
+  const login = await consumeLoginState(
+    env.OAUTH_KV,
+    state,
+    getCookie(request, loginCookieName(state)),
+  );
 
   if (!login || !state || login.redirectUri !== callbackUrl(request, env, CALLBACK_PATH).href) {
     return null;

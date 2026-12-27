@@ -13,7 +13,7 @@ import { renderMissingBundlePage, renderSignInPage } from "./placeholder";
 import { apiHandler } from "../api/routes";
 import type { AppEnv } from "../env";
 import {
-  LOGIN_COOKIE_NAME,
+  loginCookieName,
   LOGIN_STATE_TTL_SECONDS,
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
@@ -106,17 +106,18 @@ function sameOrigin(request: Request, env: OAuthEnv): boolean {
 }
 
 async function startLogin(request: Request, env: OAuthEnv): Promise<Response> {
-  const { authorize, browser } = await startDashboardLogin(request, env);
+  const { authorize, browser, state } = await startDashboardLogin(request, env);
   const response = redirect(authorize.toString());
   appendSetCookie(
     response.headers,
-    makeCookie(LOGIN_COOKIE_NAME, browser, { maxAge: LOGIN_STATE_TTL_SECONDS }),
+    makeCookie(loginCookieName(state), browser, { maxAge: LOGIN_STATE_TTL_SECONDS }),
   );
 
   return response;
 }
 
 async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
+  const cookieName = loginCookieName(new URL(request.url).searchParams.get("state"));
   let login;
 
   try {
@@ -131,7 +132,7 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
       400,
     );
 
-    appendSetCookie(response.headers, clearCookie(LOGIN_COOKIE_NAME));
+    appendSetCookie(response.headers, clearCookie(cookieName));
 
     return response;
   }
@@ -142,7 +143,7 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
       403,
     );
 
-    appendSetCookie(response.headers, clearCookie(LOGIN_COOKIE_NAME));
+    appendSetCookie(response.headers, clearCookie(cookieName));
 
     return response;
   }
@@ -154,7 +155,7 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
   );
 
   const response = redirect(APP_PATH);
-  appendSetCookie(response.headers, clearCookie(LOGIN_COOKIE_NAME));
+  appendSetCookie(response.headers, clearCookie(cookieName));
   appendSetCookie(
     response.headers,
     makeCookie(SESSION_COOKIE_NAME, secret, {

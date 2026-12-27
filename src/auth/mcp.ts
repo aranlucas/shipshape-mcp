@@ -43,7 +43,7 @@ export function resourceMetadata(request: Request, env: AppEnv) {
   }
 
   const response = metadataResponse({
-    resource: callbackUrl(request, env, "/mcp").href,
+    resource: new URL("/mcp", callbackUrl(request, env, "/")).href,
     authorization_servers: [authSettings(env).issuer],
     scopes_supported: [MCP_SCOPE],
     bearer_methods_supported: ["header"],
@@ -54,7 +54,7 @@ export function resourceMetadata(request: Request, env: AppEnv) {
 }
 
 export async function protectedMcp(request: Request, env: AppEnv, ctx: ExecutionContext) {
-  const resource = callbackUrl(request, env, "/mcp").href;
+  const resource = new URL("/mcp", callbackUrl(request, env, "/")).href;
   const resourceUrl = new URL(resource);
 
   const configuredOrigins = z
