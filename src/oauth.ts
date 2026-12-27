@@ -34,5 +34,14 @@ export function callbackUrl(request: Request, env: OAuthEnv, path: string = CALL
     throw new Error("Invalid public origin configuration");
   }
 
+  // Keep the MCP audience canonical while binding browser state to the initiating host.
+  if (
+    (path === CALLBACK_PATH || path === "/") &&
+    origin.origin === "https://shipshape-mcp.aranlucas.workers.dev" &&
+    requestOrigin === "https://shipshape.lucasarango.space"
+  ) {
+    return new URL(path, requestOrigin);
+  }
+
   return new URL(path, origin);
 }
