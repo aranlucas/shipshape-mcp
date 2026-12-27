@@ -4,6 +4,8 @@ import { STYLES_PATH } from "../styles";
 const HEAD = `<meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Personal engineering practices across every repository.">
+    <link rel="icon" href="/app/assets/shipshape.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/app/assets/apple-touch-icon.png">
     <link rel="stylesheet" href="${STYLES_PATH}">`;
 
 export function renderSignInPage(message?: string): string {

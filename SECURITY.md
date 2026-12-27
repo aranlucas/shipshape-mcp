@@ -3,7 +3,7 @@
 Shipshape is a single-owner service. The configured Auth user may sign in to
 the dashboard and authorize MCP access; every other Auth account is rejected.
 Central Auth owns GitHub social sign-in and explicit account linking at
-`https://auth.aranlucas.workers.dev/account`. Shipshape accepts only RS256-signed,
+`https://auth.lucasarango.space/account`. Shipshape accepts only RS256-signed,
 resource-bound `shipshape:access` JWTs from `https://auth.aranlucas.workers.dev/api/auth` with a linked GitHub identity and an exact `sub` match to `OWNER_SUB`. Dashboard code exchanges use
 PKCE and browser-bound state; local sessions expire with the issued access
 token.
