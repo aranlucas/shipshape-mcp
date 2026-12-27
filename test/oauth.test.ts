@@ -23,6 +23,15 @@ describe("browser OAuth callback origin", () => {
     },
   });
 
+  it("keeps the browser callback local without changing the registered MCP audience", () => {
+    const custom = new Request("https://shipshape.lucasarango.space/app/login");
+    const env = environment("https://shipshape-mcp.aranlucas.workers.dev");
+    expect(callbackUrl(custom, env).href).toBe("https://shipshape.lucasarango.space/callback/web");
+    expect(callbackUrl(custom, env, "/mcp").href).toBe(
+      "https://shipshape-mcp.aranlucas.workers.dev/mcp",
+    );
+  });
+
   it("uses the configured public origin and the website callback", () => {
     expect(callbackUrl(request, environment(" https://shipshape.example/ ")).href).toBe(
       "https://shipshape.example/callback/web",
