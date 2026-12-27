@@ -4,13 +4,8 @@ import type { RepoSnapshot } from "./snapshot";
 import { configObject } from "./config-value";
 import { inspectLintConfig, joinPath, LINT_CONFIG_NAMES, parseConfig } from "./lint-config";
 import { inspectFormatConfig } from "./format-config";
-import { readTextFile, readYamlObject } from "./repository-files";
-
-interface Inspection {
-  state: "pass" | "fail" | "unknown";
-  path: string;
-  detail: string;
-}
+import type { CheckOutcome } from "./checks/result";
+import { readTextFile, readYamlObject, unreadableOutcome } from "./repository-files";
 
 type OxforgeCheck = Extract<Check, { type: "oxforge" }>;
 
@@ -21,7 +16,7 @@ type OxforgeFormatCheck = Extract<Check, { type: "oxforge-format" }>;
 export function inspectOxforgeFormat(
   check: OxforgeFormatCheck,
   snapshot: RepoSnapshot,
-): Inspection {
+): CheckOutcome {
   const manifestPath = joinPath(check.directory, "package.json");
   const path = joinPath(check.directory, "oxfmt.config.ts");
   const missing = unavailable(snapshot, manifestPath) ?? unavailable(snapshot, path);
@@ -64,7 +59,7 @@ export function inspectOxforgeFormat(
   return { path, ...inspectFormatConfig(text, needsTailwind) };
 }
 
-function unavailable(snapshot: RepoSnapshot, path: string): Inspection | null {
+function unavailable(snapshot: RepoSnapshot, path: string): CheckOutcome | null {
   const file = readTextFile(snapshot, path);
 
   switch (file.status) {
@@ -98,7 +93,7 @@ function meetsMinimum(version: string, minimum: string): boolean | null {
   return true;
 }
 
-export function inspectOxforge(check: OxforgeCheck, snapshot: RepoSnapshot): Inspection {
+export function inspectOxforge(check: OxforgeCheck, snapshot: RepoSnapshot): CheckOutcome {
   const manifestPath = joinPath(check.directory, "package.json");
   const missing = unavailable(snapshot, manifestPath);
 
@@ -180,7 +175,7 @@ export function inspectOxforge(check: OxforgeCheck, snapshot: RepoSnapshot): Ins
     }
   }
 
-  const graph = inspectLintConfig(files, path, true);
+  const graph = inspectLintConfig(files, path);
 
   if (graph.legacy.length) {
     return {
@@ -217,15 +212,11 @@ export function inspectOxforge(check: OxforgeCheck, snapshot: RepoSnapshot): Ins
   };
 }
 
-export function inspectDependabot(check: DependabotCheck, snapshot: RepoSnapshot): Inspection {
+export function inspectDependabot(check: DependabotCheck, snapshot: RepoSnapshot): CheckOutcome {
   const file = readYamlObject(snapshot, check.path, "Dependabot YAML could not be parsed.");
 
-  if (file.status === "missing") {
-    return { state: "fail", path: check.path, detail: "The required file is missing." };
-  }
-
-  if (file.status === "unavailable") {
-    return { state: "unknown", path: check.path, detail: file.detail };
+  if (file.status !== "available") {
+    return unreadableOutcome(file, check.path, "The required file is missing.");
   }
 
   const config = file.value;
@@ -273,9 +264,16 @@ export function inspectDependabot(check: DependabotCheck, snapshot: RepoSnapshot
   const groupName = updates.data[0]["multi-ecosystem-group"];
   const group = configObject(configObject(config["multi-ecosystem-groups"])[groupName]);
 
+  const schedule = configObject(group.schedule);
+
+  const scheduleMatches = Object.entries(check.schedule ?? {}).every(
+    ([key, expected]) => schedule[key] === expected,
+  );
+
   const passes =
     groupNames.size === 1 &&
     group["open-pull-requests-limit"] === 1 &&
+    scheduleMatches &&
     updates.data.every((entry) => entry.patterns.includes("*"));
 
   return {
@@ -283,6 +281,6 @@ export function inspectDependabot(check: DependabotCheck, snapshot: RepoSnapshot
     path: check.path,
     detail: passes
       ? "All configured update entries share one group with a one-PR limit. Security-update PRs may remain separate."
-      : 'Use one shared multi-ecosystem group, patterns ["*"] for every update entry, and group open-pull-requests-limit: 1.',
+      : 'Use one shared multi-ecosystem group, patterns ["*"] for every update entry, group open-pull-requests-limit: 1, and the required schedule on that group.',
   };
 }

@@ -51,18 +51,10 @@ export function getCookie(request: Request, name: string): string | null {
   return null;
 }
 
-export function appendSetCookie(headers: Headers, cookie: string): void {
-  headers.append("Set-Cookie", cookie);
-}
+export function makeCookie(name: string, value: string, options: CookieOptions): string {
+  const maxAge = Math.max(0, Math.floor(options.maxAge));
 
-export function makeCookie(name: string, value: string, options: CookieOptions = {}): string {
-  const attributes = ["Path=/", "HttpOnly", "Secure", `SameSite=${options.sameSite ?? "Lax"}`];
-
-  if (options.maxAge !== undefined) {
-    attributes.push(`Max-Age=${Math.max(0, Math.floor(options.maxAge))}`);
-  }
-
-  return `${name}=${value}; ${attributes.join("; ")}`;
+  return `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
 
 export function clearCookie(name: string): string {
@@ -99,7 +91,7 @@ export function isSafeToken(value: string): boolean {
   return value.length >= 16 && value.length <= 512 && /^[A-Za-z0-9_-]+$/u.test(value);
 }
 
-function encodeBase64Url(bytes: ArrayBuffer | Uint8Array): string {
+export function encodeBase64Url(bytes: ArrayBuffer | Uint8Array): string {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let binary = "";
 
@@ -127,4 +119,4 @@ export async function constantTimeEqual(left: string, right: string): Promise<bo
   return difference === 0;
 }
 
-type CookieOptions = { maxAge?: number; sameSite?: "Strict" | "Lax" | "None" };
+type CookieOptions = { maxAge: number };

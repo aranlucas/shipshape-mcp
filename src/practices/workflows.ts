@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ConfigObjectSchema,
   isConfigObject,
   configObject as object,
   type ConfigDocument,
@@ -49,18 +50,20 @@ function workflowUses(workflow: ConfigDocument): WorkflowUse[] {
   });
 }
 
-function workflowTriggersPullRequest(workflow: ConfigDocument): boolean {
-  const events = workflow.on;
-
+/**
+ * The pull_request trigger's options: null for the string and list forms or a bare key, or
+ * undefined when the workflow has no such trigger. Lists with non-string entries never match.
+ */
+export function pullRequestOptions(events: ConfigValue | undefined): ConfigValue | undefined {
   if (events === "pull_request") {
-    return true;
+    return null;
   }
 
   if (Array.isArray(events)) {
-    return EventList.safeParse(events).data?.includes("pull_request") ?? false;
+    return EventList.safeParse(events).data?.includes("pull_request") ? null : undefined;
   }
 
-  return isConfigObject(events) && Object.hasOwn(events, "pull_request");
+  return ConfigObjectSchema.safeParse(events).data?.pull_request;
 }
 
 function permissionBlocksAreMinimal(workflow: ConfigDocument): boolean {
@@ -106,7 +109,7 @@ function useIsPinned(reference: string): boolean {
 
 function hasDependencyReview(workflow: ConfigDocument): boolean {
   return (
-    workflowTriggersPullRequest(workflow) &&
+    pullRequestOptions(workflow.on) !== undefined &&
     workflowUses(workflow).some((use) =>
       /^actions\/dependency-review-action@/iu.test(use.reference),
     )

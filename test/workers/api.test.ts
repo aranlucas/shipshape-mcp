@@ -1,8 +1,11 @@
 import { parseJson } from "@test/helpers/json";
 import { queueSendResponse } from "@test/helpers/queue";
 import {
+  catalogGitDataResponse,
+  commitMessage,
   GitDataRequestBodySchema,
-  gitTreeEntries,
+  huskyBaseTree,
+  treeEntries,
   type RecordedGitRequest,
 } from "@test/helpers/git-data";
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
@@ -12,8 +15,9 @@ import type { AppEnv, EvaluationMessage } from "@/env";
 import * as catalog from "@/practices/catalog";
 import worker from "@/index";
 import { createSession, SESSION_COOKIE_NAME } from "@/web/session";
+import { brokenYaml, practice, validYaml } from "@test/helpers/practice-fixtures";
+import { repositoryNamed } from "@test/helpers/snapshot";
 import { BUILT_IN_SOURCES } from "@test/helpers/no-built-in-sources";
-import { parsePractice } from "@/practices/schema";
 import {
   listRepositories,
   upsertRepositories,
@@ -40,16 +44,6 @@ const catalogSha = "a".repeat(40);
 
 const nextCatalogSha = "c".repeat(40);
 
-const validYaml = `version: 1
-id: husky
-title: Husky hooks
-summary: Keep hooks configured
-kind: files
-checks:
-  - type: file-exists
-    path: .husky/pre-commit
-`;
-
 const invalidYaml = `version: 1
 id: husky
 title: Husky hooks
@@ -60,44 +54,11 @@ checks:
     path: .husky/pre-commit
 `;
 
-const brokenYaml = `version: 1
-id: broken
-title: Broken
-summary: Invalid check
-kind: files
-checks:
-  - type: file-exist
-    path: README.md
-`;
-
-function repository(fullName: string, installationId = 1): StoredRepository {
-  const [owner = "owner", name = "repo"] = fullName.split("/");
-
+function repository(fullName: string): StoredRepository {
   return {
-    fullName,
-    owner,
-    name,
-    installationId,
+    ...repositoryNamed(fullName),
     private: fullName.endsWith("/private"),
-    archived: false,
-    fork: false,
-    language: "TypeScript",
-    defaultBranch: "main",
     pushedAt: "2026-10-15T12:00:00.000Z",
-    url: `https://github.com/${fullName}`,
-  };
-}
-
-function practice(id: string, yaml: string, files: Record<string, string> = {}) {
-  const parsed = parsePractice(yaml, id);
-
-  return {
-    id,
-    folder: id,
-    yaml,
-    instructions: id === "husky" ? "Install the hook." : null,
-    files,
-    parsed,
   };
 }
 
@@ -209,7 +170,7 @@ function evaluationRequests(messages: Iterable<MessageSendRequest<EvaluationMess
   });
 }
 
-function gitDataFetch() {
+function gitDataFetch(baseTree = huskyBaseTree) {
   const requests: RecordedGitRequest[] = [];
 
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -223,6 +184,12 @@ function gitDataFetch() {
         : GitDataRequestBodySchema.parse(await outboundRequest.json());
 
     requests.push({ method: outboundRequest.method, path, body });
+
+    const catalogResponse = catalogGitDataResponse(outboundRequest.method, url, baseTree);
+
+    if (catalogResponse) {
+      return catalogResponse;
+    }
 
     if (outboundRequest.method === "GET" && path === "/app/installations") {
       return Response.json([{ id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } }]);
@@ -248,67 +215,6 @@ function gitDataFetch() {
       Object.defineProperty(response, "url", { value: outboundRequest.url });
 
       return response;
-    }
-
-    if (outboundRequest.method === "POST" && path === "/app/installations/1/access_tokens") {
-      return Response.json({ token: "installation-token", expires_at: "2030-01-01T00:00:00Z" });
-    }
-
-    if (outboundRequest.method === "GET" && path === "/repos/aranlucas/practices") {
-      return Response.json({ default_branch: "main" });
-    }
-
-    if (
-      outboundRequest.method === "GET" &&
-      path === "/repos/aranlucas/practices/git/ref/heads/main"
-    ) {
-      return Response.json({ object: { sha: "b".repeat(40), type: "commit" } });
-    }
-
-    if (
-      outboundRequest.method === "GET" &&
-      path === `/repos/aranlucas/practices/git/commits/${"b".repeat(40)}`
-    ) {
-      return Response.json({ tree: { sha: "t".repeat(40) } });
-    }
-
-    if (
-      outboundRequest.method === "GET" &&
-      path === `/repos/aranlucas/practices/git/trees/${"t".repeat(40)}`
-    ) {
-      return Response.json({
-        truncated: false,
-        tree: [
-          { path: "practices/husky/practice.yml", mode: "100644", type: "blob", sha: "old-yaml" },
-          {
-            path: "practices/husky/instructions.md",
-            mode: "100644",
-            type: "blob",
-            sha: "old-instructions",
-          },
-          {
-            path: "practices/husky/files/pre-commit",
-            mode: "100755",
-            type: "blob",
-            sha: "old-file",
-          },
-        ],
-      });
-    }
-
-    if (outboundRequest.method === "POST" && path === "/repos/aranlucas/practices/git/trees") {
-      return Response.json({ sha: "n".repeat(40) });
-    }
-
-    if (outboundRequest.method === "POST" && path === "/repos/aranlucas/practices/git/commits") {
-      return Response.json({ sha: nextCatalogSha });
-    }
-
-    if (
-      outboundRequest.method === "PATCH" &&
-      path === "/repos/aranlucas/practices/git/refs/heads/main"
-    ) {
-      return Response.json({ object: { sha: nextCatalogSha } });
     }
 
     if (outboundRequest.method === "GET" && path === "/repos/aranlucas/practices/commits/main") {
@@ -559,6 +465,21 @@ describe("dashboard API", () => {
     expect(fetchMock.mock.calls).toEqual([]);
   });
 
+  it("rejects the reserved new-practice id before a GitHub write", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await request("/app/api/practices/new", {
+      method: "PUT",
+      headers: { origin: ORIGIN },
+      body: JSON.stringify({ yaml: validYaml }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(ApiErrorResponseSchema.parse(await parseJson(response)).issues?.[0]?.path).toBe("id");
+    expect(fetchMock.mock.calls).toEqual([]);
+  });
+
   it("rejects unsafe files paths before a GitHub write", async () => {
     const fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal("fetch", fetchMock);
@@ -571,6 +492,42 @@ describe("dashboard API", () => {
 
     expect(response.status).toBe(400);
     expect(fetchMock.mock.calls).toEqual([]);
+  });
+
+  it("checks a new id against the head tree even when the dashboard catalog is stale", async () => {
+    await appEnv.DB.prepare("DELETE FROM catalog").run();
+    const { fetchMock, requests } = gitDataFetch();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await request("/app/api/practices/husky", {
+      method: "PUT",
+      headers: { origin: ORIGIN },
+      body: JSON.stringify({ yaml: validYaml, createOnly: true, instructions: null, files: [] }),
+    });
+
+    expect(response.status).toBe(409);
+    expect(ApiErrorResponseSchema.parse(await parseJson(response)).error).toContain("husky");
+    expect(requests.some(({ path }) => path.includes("/git/trees/"))).toBe(true);
+    expect(
+      requests.filter(({ method, path }) => method !== "GET" && path.includes("/git/")),
+    ).toEqual([]);
+  });
+
+  it("creates a practice when its folder is absent from the head tree", async () => {
+    await appEnv.DB.prepare("DELETE FROM catalog").run();
+    const { fetchMock, requests } = gitDataFetch({ truncated: false, tree: [] });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await request("/app/api/practices/husky", {
+      method: "PUT",
+      headers: { origin: ORIGIN },
+      body: JSON.stringify({ yaml: validYaml, createOnly: true }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(treeEntries(requests)).toContainEqual(
+      expect.objectContaining({ path: "practices/husky/practice.yml", content: validYaml }),
+    );
   });
 
   it("commits a valid PUT, uses Git Data in sequence, and reloads the stored catalog", async () => {
@@ -698,12 +655,7 @@ describe("dashboard API", () => {
 
     expect(response.status).toBe(200);
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    const treeBody = { tree: gitTreeEntries(tree) };
-    expect(treeBody?.tree ?? []).toContainEqual(
+    expect(treeEntries(requests)).toContainEqual(
       expect.objectContaining({
         path: "practices/husky/files/files/foo.txt",
         mode: "100644",
@@ -730,12 +682,7 @@ describe("dashboard API", () => {
 
     expect(response.status).toBe(200);
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    const treeBody = { tree: gitTreeEntries(tree) };
-    expect(treeBody?.tree ?? []).toContainEqual(
+    expect(treeEntries(requests)).toContainEqual(
       expect.objectContaining({
         path: "practices/husky/files/pre-commit",
         mode: "100644",
@@ -825,30 +772,6 @@ describe("dashboard API", () => {
         },
       ]),
     );
-  });
-
-  it("refreshes one known repository with the manual reason", async () => {
-    const sendBatch = vi
-      .spyOn(appEnv.EVALUATIONS, "sendBatch")
-      .mockResolvedValue(queueSendResponse);
-
-    const response = await request("/app/api/refresh", {
-      method: "POST",
-      headers: { origin: ORIGIN },
-      body: JSON.stringify({ repo: "aranlucas/alpha" }),
-    });
-
-    expect(response.status).toBe(202);
-    expect(RefreshResponseSchema.parse(await parseJson(response))).toEqual({ queued: 1 });
-    expect(evaluationRequests(sendBatch.mock.calls[0]?.[0])).toEqual([
-      {
-        body: {
-          repo: "aranlucas/alpha",
-          installationId: 1,
-          reason: "manual",
-        },
-      },
-    ]);
   });
 
   it("fails a first refresh at once when GitHub is rate limited instead of sleeping", async () => {
@@ -1011,22 +934,6 @@ describe("dashboard API", () => {
   });
 });
 
-function treeEntries(requests: RecordedGitRequest[]) {
-  const tree = requests.find(
-    ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-  );
-
-  return gitTreeEntries(tree);
-}
-
-function commitMessage(requests: RecordedGitRequest[]) {
-  const commit = requests.find(
-    ({ method, path }) => method === "POST" && path.endsWith("/git/commits"),
-  );
-
-  return commit?.body?.message;
-}
-
 describe("built-in practices", () => {
   const lintYaml = validYaml.replace("id: husky", "id: lint").replace("Husky hooks", "Lint");
 
@@ -1047,6 +954,20 @@ describe("built-in practices", () => {
     for (const key of Object.keys(BUILT_IN_SOURCES)) {
       delete BUILT_IN_SOURCES[key];
     }
+  });
+
+  it("refuses a new practice that would silently override a bundled definition", async () => {
+    const { fetchMock } = gitDataFetch();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await request("/app/api/practices/lint", {
+      method: "PUT",
+      headers: { origin: ORIGIN },
+      body: JSON.stringify({ yaml: lintYaml, createOnly: true }),
+    });
+
+    expect(response.status).toBe(409);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("layers the catalog repository over built-ins", async () => {

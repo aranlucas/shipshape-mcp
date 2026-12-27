@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isConfigObject, isConfigObjectMap } from "./config-value";
-import { readConfigFile } from "./repository-files";
+import { readConfigFile, unreadableOutcome } from "./repository-files";
 import type { CheckOutcome } from "./checks/result";
 import type { RepoSnapshot } from "./snapshot";
 
@@ -13,12 +13,8 @@ export function inspectCiRequiredChecks(snapshot: RepoSnapshot): CheckOutcome {
   const file = readConfigFile(snapshot, CI_WORKFLOW_PATH, "yaml");
   const evidence = { path: CI_WORKFLOW_PATH };
 
-  if (file.status === "missing") {
-    return { ...evidence, state: "fail", detail: "The required CI workflow is missing." };
-  }
-
-  if (file.status === "unavailable") {
-    return { ...evidence, state: "unknown", detail: file.detail };
+  if (file.status !== "available") {
+    return unreadableOutcome(file, CI_WORKFLOW_PATH, "The required CI workflow is missing.");
   }
 
   const workflow = file.value;
@@ -72,10 +68,7 @@ export function inspectCiRequiredChecks(snapshot: RepoSnapshot): CheckOutcome {
     };
   }
 
-  const actual =
-    fact.status === "protected"
-      ? (fact.protection.statusChecks?.checks.map((check) => check.context) ?? [])
-      : [];
+  const actual = fact.status === "protected" ? fact.protection.statusCheckContexts : [];
 
   const contexts = new Set(actual);
   const missing = names.filter((name) => !contexts.has(name));

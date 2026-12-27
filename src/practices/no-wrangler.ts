@@ -5,7 +5,7 @@ import {
   type ConfigDocument,
   type ConfigValue,
 } from "./config-value";
-import type { CheckOutcome } from "./checks/result";
+import { firstNonPassing, type CheckOutcome } from "./checks/result";
 import { readConfigFile } from "./repository-files";
 import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
 import { hidesCommandSubstitution, invokesShellCommand } from "./shell-command";
@@ -55,10 +55,7 @@ function inspectCommand(source: string): CheckOutcome {
 }
 
 function summarize(outcomes: CheckOutcome[]): CheckOutcome {
-  return (
-    outcomes.find((outcome) => outcome.state === "fail") ??
-    outcomes.find((outcome) => outcome.state === "unknown") ?? { state: "pass" }
-  );
+  return firstNonPassing(outcomes) ?? { state: "pass" };
 }
 
 function inspectManifest(manifest: ConfigDocument): CheckOutcome {

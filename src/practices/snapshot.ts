@@ -54,8 +54,6 @@ export interface PreloadedHead {
   error?: string | null;
 }
 
-export { filesNeeded } from "./check-inputs";
-
 function readError(error: unknown): string {
   const status = githubErrorStatus(error);
 
@@ -137,7 +135,7 @@ async function readProtection(
       GitHubBranchSchema,
     );
 
-    if (branchResponse.data.protected === false) {
+    if (branchResponse.protected === false) {
       return { status: "unprotected" };
     }
 
@@ -148,7 +146,7 @@ async function readProtection(
       GitHubBranchProtectionSchema,
     );
 
-    return { status: "protected", protection: protectionState(protectionResponse.data) };
+    return { status: "protected", protection: protectionState(protectionResponse) };
   } catch (error) {
     const status = githubErrorStatus(error);
 
@@ -162,28 +160,50 @@ async function readProtection(
   }
 }
 
+type HeadRepository = Pick<StoredRepository, "owner" | "name" | "defaultBranch">;
+
+function headErrorMessage(status: number | undefined): string {
+  return status === 409 ? "Repository has no commits" : "Repository head could not be read.";
+}
+
+export async function readHead(
+  client: GitHubOctokit,
+  repo: HeadRepository,
+): Promise<PreloadedHead> {
+  try {
+    const response = await octokitGet(
+      client,
+      "GET /repos/{owner}/{repo}/commits/{ref}",
+      { owner: repo.owner, repo: repo.name, ref: repo.defaultBranch },
+      z.object({ sha: SHA }),
+    );
+
+    return { sha: response.sha };
+  } catch (error) {
+    return { sha: null, error: headErrorMessage(githubErrorStatus(error)) };
+  }
+}
+
 function contentPaths(treePaths: Set<string>, needed: string[]): Set<string> {
   const expanded = new Set<string>();
+  const expand = (matches: (path: string) => boolean, sort: boolean): void => {
+    const candidates = sort ? [...treePaths].toSorted() : treePaths;
+
+    for (const treePath of candidates) {
+      if (matches(treePath)) {
+        expanded.add(treePath);
+      }
+    }
+  };
 
   for (const path of needed) {
     if (path === ACTION_MARKER) {
-      for (const treePath of [...treePaths].toSorted()) {
-        if (isActionManifestPath(treePath)) {
-          expanded.add(treePath);
-        }
-      }
+      expand(isActionManifestPath, true);
     } else if (path === PACKAGE_MARKER) {
-      for (const treePath of [...treePaths].toSorted()) {
-        if (isPackageManifestPath(treePath)) {
-          expanded.add(treePath);
-        }
-      }
+      expand(isPackageManifestPath, true);
     } else if (path === WORKFLOW_MARKER) {
-      for (const treePath of treePaths) {
-        if (isWorkflowPath(treePath)) {
-          expanded.add(treePath);
-        }
-      }
+      // Tree order is kept: the read budget makes order observable.
+      expand(isWorkflowPath, false);
     } else if (treePaths.has(path)) {
       expanded.add(path);
     }
@@ -204,23 +224,9 @@ export async function takeSnapshot(
   const needsSettings = inputs.settings;
   const branchNames = inputs.branches;
 
-  let headSha: string | null = preloadedHead?.sha ?? null;
-  let headError: string | null = preloadedHead?.error ?? null;
-
-  if (preloadedHead === undefined) {
-    try {
-      const headResponse = await octokitGet(
-        client,
-        "GET /repos/{owner}/{repo}/commits/{ref}",
-        { owner: repo.owner, repo: repo.name, ref: repo.defaultBranch },
-        z.object({ sha: SHA }),
-      );
-      headSha = headResponse.data.sha;
-    } catch (error) {
-      const status = githubErrorStatus(error);
-      headError = status === 409 ? "Repository has no commits" : readError(error);
-    }
-  }
+  const head = preloadedHead ?? (await readHead(client, repo));
+  const headSha = head.sha;
+  const headError = head.error ?? null;
 
   let tree: RepoSnapshot["tree"] = null;
   let treeError: string | null = null;
@@ -232,14 +238,12 @@ export async function takeSnapshot(
       const cached = await cache?.get("tree", GitHubTreeSchema);
       const data =
         cached ??
-        (
-          await octokitGet(
-            client,
-            "GET /repos/{owner}/{repo}/git/trees/{tree_sha}",
-            { owner: repo.owner, repo: repo.name, tree_sha: headSha, recursive: "1" },
-            GitHubTreeSchema,
-          )
-        ).data;
+        (await octokitGet(
+          client,
+          "GET /repos/{owner}/{repo}/git/trees/{tree_sha}",
+          { owner: repo.owner, repo: repo.name, tree_sha: headSha, recursive: "1" },
+          GitHubTreeSchema,
+        ));
       if (!cached && !data.truncated) {
         await cache?.put("tree", data);
       }
@@ -280,7 +284,7 @@ export async function takeSnapshot(
           check.type === "setting" && isMergeSettingKey(check.key) ? [check.key] : [],
         ),
       );
-      snapshot.settings = await withMergeSettings(client, repo, response.data, mergeKeys);
+      snapshot.settings = await withMergeSettings(client, repo, response, mergeKeys);
     } catch (error) {
       snapshot.settings = { error: readError(error) };
     }
@@ -333,15 +337,13 @@ export async function takeSnapshot(
                 ContentsFileSchema,
               );
 
-              if (response.data.size > MAX_FILE_BYTES) {
+              if (response.size > MAX_FILE_BYTES) {
                 snapshot.files.set(path, { error: "File larger than 512 KB" });
                 return;
               }
 
-              content = decode(response.data.content);
-              if (headSha !== null) {
-                await cache?.put(resource, content);
-              }
+              content = decode(response.content);
+              await cache?.put(resource, content);
             }
             snapshot.files.set(path, content);
             if (followsLint && /\.jsonc?$/.test(path) && !path.endsWith("package.json")) {

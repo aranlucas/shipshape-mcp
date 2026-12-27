@@ -186,6 +186,14 @@ describe("Wrangler absence policy", () => {
     ).toBe("fail");
   });
 
+  it.each([
+    ['id="$(wrangler whoami)"\n# Don\'t cache', "unknown"],
+    ["cf deploy\n# `wrangler deploy` is not run here", "pass"],
+    ["wrangler deploy\n# Don't cache", "fail"],
+  ])("ignores quotes and backticks inside shell comments: %s", (command, state) => {
+    expect(inspect({ "package.json": script(command) }).state).toBe(state);
+  });
+
   it("ignores workflow comments and env/with values that are not commands", () => {
     expect(
       inspect({
@@ -219,7 +227,6 @@ describe("Wrangler absence policy", () => {
     expect(inspect({}, { paths: ["package.json"] }).state).toBe("unknown");
     expect(inspect({}, { tree: null }).state).toBe("unknown");
     expect(inspect({ "package.json": "{}" }, { truncated: true }).state).toBe("unknown");
-    expect(inspect({ "package.json": { error: "Read budget exceeded" } }).state).toBe("unknown");
   });
 
   it("prioritizes observed violations over unavailable files and truncated inventories", () => {

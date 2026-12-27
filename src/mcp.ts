@@ -8,9 +8,6 @@ import type {
   PrioritiesResponse,
   RepoDetailResponse,
 } from "./api/contract";
-import { githubErrorStatus } from "./github/client";
-import { GitHubInputError } from "./github/input-error";
-import { GitHubPayloadError } from "./github/payload-error";
 import { GitHubOwnerInputSchema } from "./github/schemas";
 import {
   buildOverview,
@@ -18,7 +15,7 @@ import {
   buildPriorities,
   buildRepoDetail,
 } from "./practices/views";
-import { listRepositories } from "./practices/store";
+import { getRepository } from "./practices/store";
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -41,23 +38,9 @@ function jsonResult(payload: PracticePayload) {
 }
 
 function toolError(cause: unknown) {
-  const status = githubErrorStatus(cause);
-  let message = "The practice could not be read right now.";
-
-  if (cause instanceof GitHubInputError) {
-    message = cause.message;
-  } else if (cause instanceof Error && status !== undefined) {
-    message =
-      status === 404
-        ? "The repository or requested GitHub feature was not found."
-        : status === 403
-          ? "GitHub denied this read-only request or the feature is unavailable on the repository's plan."
-          : `GitHub returned HTTP ${status} while inspecting the repository.`;
-  } else if (cause instanceof GitHubPayloadError) {
-    message = "GitHub returned an invalid or incomplete response.";
-  } else if (cause instanceof Error) {
-    message = cause.message;
-  }
+  // The tools read only stored D1 data, so no GitHub error can reach here.
+  const message =
+    cause instanceof Error ? cause.message : "The practice could not be read right now.";
 
   return {
     isError: true,
@@ -145,13 +128,7 @@ export function createPracticesServer(env: AppEnv): McpServer {
     },
     ({ owner, repo }) =>
       safely(async () => {
-        const repositories = await listRepositories(env.DB);
-
-        const found = repositories.find(
-          (candidate) =>
-            candidate.owner.toLowerCase() === owner.toLowerCase() &&
-            candidate.name.toLowerCase() === repo.toLowerCase(),
-        );
+        const found = await getRepository(env.DB, `${owner}/${repo}`);
 
         if (!found) {
           throw new Error("Repository not found");

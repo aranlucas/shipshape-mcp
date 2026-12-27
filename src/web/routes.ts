@@ -2,13 +2,7 @@ import { parseRoute } from "../dashboard-routes";
 import { isOwner } from "../auth/owner";
 import { methodNotAllowed, notFoundResponse } from "../landing";
 import { CALLBACK_PATH, callbackUrl, type OAuthEnv } from "../oauth";
-import {
-  appendSetCookie,
-  clearCookie,
-  escapeHtml,
-  makeCookie,
-  securityHeaders,
-} from "../oauth-security";
+import { clearCookie, escapeHtml, makeCookie, securityHeaders } from "../oauth-security";
 import { renderMissingBundlePage, renderSignInPage } from "./placeholder";
 import { apiHandler } from "../api/routes";
 import type { AppEnv } from "../env";
@@ -24,8 +18,6 @@ import {
 import { completeDashboardLogin, startDashboardLogin } from "./login";
 
 const APP_PATH = "/app" as const;
-
-const WEB_CALLBACK_PATH = CALLBACK_PATH;
 
 const APP_CONTENT_SECURITY_POLICY =
   "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -52,9 +44,7 @@ async function dashboardShell(request: Request, env: OAuthEnv, login: string): P
 }
 
 export function isWebPath(pathname: string): boolean {
-  return (
-    pathname === APP_PATH || pathname.startsWith(`${APP_PATH}/`) || pathname === WEB_CALLBACK_PATH
-  );
+  return pathname === APP_PATH || pathname.startsWith(`${APP_PATH}/`) || pathname === CALLBACK_PATH;
 }
 
 function appHeaders(contentType: string): Headers {
@@ -108,10 +98,19 @@ function sameOrigin(request: Request, env: OAuthEnv): boolean {
 async function startLogin(request: Request, env: OAuthEnv): Promise<Response> {
   const { authorize, browser, state } = await startDashboardLogin(request, env);
   const response = redirect(authorize.toString());
-  appendSetCookie(
-    response.headers,
+  response.headers.append(
+    "Set-Cookie",
     makeCookie(loginCookieName(state), browser, { maxAge: LOGIN_STATE_TTL_SECONDS }),
   );
+
+  return response;
+}
+
+/** Renders the sign-in page with a message and drops the login cookie. */
+function refuseLogin(cookieName: string, message: string, status: 400 | 403): Response {
+  const response = html(renderSignInPage(message), status);
+
+  response.headers.append("Set-Cookie", clearCookie(cookieName));
 
   return response;
 }
@@ -127,25 +126,11 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
   }
 
   if (login === null) {
-    const response = html(
-      renderSignInPage("GitHub sign-in could not be completed. Please try again."),
-      400,
-    );
-
-    appendSetCookie(response.headers, clearCookie(cookieName));
-
-    return response;
+    return refuseLogin(cookieName, "GitHub sign-in could not be completed. Please try again.", 400);
   }
 
   if (!isOwner(env, login.subject)) {
-    const response = html(
-      renderSignInPage("This Shipshape instance belongs to another Auth account."),
-      403,
-    );
-
-    appendSetCookie(response.headers, clearCookie(cookieName));
-
-    return response;
+    return refuseLogin(cookieName, "This Shipshape instance belongs to another Auth account.", 403);
   }
 
   const secret = await createSession(
@@ -155,9 +140,9 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
   );
 
   const response = redirect(APP_PATH);
-  appendSetCookie(response.headers, clearCookie(cookieName));
-  appendSetCookie(
-    response.headers,
+  response.headers.append("Set-Cookie", clearCookie(cookieName));
+  response.headers.append(
+    "Set-Cookie",
     makeCookie(SESSION_COOKIE_NAME, secret, {
       maxAge: Math.min(SESSION_TTL_SECONDS, login.expiresAt - Math.floor(Date.now() / 1000)),
     }),
@@ -166,18 +151,14 @@ async function finishLogin(request: Request, env: OAuthEnv): Promise<Response> {
   return response;
 }
 
-export async function webHandler(
-  request: Request,
-  env: OAuthEnv,
-  ctx?: ExecutionContext,
-): Promise<Response> {
+export async function webHandler(request: Request, env: OAuthEnv): Promise<Response> {
   const { pathname } = new URL(request.url);
 
   if (pathname === "/app/login") {
     return request.method === "GET" ? startLogin(request, env) : methodNotAllowed();
   }
 
-  if (pathname === WEB_CALLBACK_PATH) {
+  if (pathname === CALLBACK_PATH) {
     return request.method === "GET" ? finishLogin(request, env) : methodNotAllowed();
   }
 
@@ -205,23 +186,11 @@ export async function webHandler(
       });
     }
 
-    // SAFETY: this fallback implements the sole ExecutionContext method used by the API handler.
-    const executionContext =
-      ctx ??
-      ({
-        waitUntil(promise: Promise<unknown>) {
-          void promise.catch(() => null);
-        },
-      } as ExecutionContext);
-
     // SAFETY: OAuthEnv is the AppEnv subset carried by web requests; API handlers only use these bindings.
-    return apiHandler(request, env as AppEnv, session, executionContext);
+    return apiHandler(request, env as AppEnv);
   }
 
-  if (
-    (pathname === APP_PATH || pathname.startsWith(`${APP_PATH}/`)) &&
-    parseRoute(pathname).view !== "missing"
-  ) {
+  if (parseRoute(pathname).view !== "missing") {
     if (request.method !== "GET") {
       return methodNotAllowed();
     }
@@ -243,7 +212,7 @@ export async function webHandler(
 
     await deleteSession(env.OAUTH_KV, request);
     const response = redirect(APP_PATH, 303);
-    appendSetCookie(response.headers, clearCookie(SESSION_COOKIE_NAME));
+    response.headers.append("Set-Cookie", clearCookie(SESSION_COOKIE_NAME));
 
     return response;
   }

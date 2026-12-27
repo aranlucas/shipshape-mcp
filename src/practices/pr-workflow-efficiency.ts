@@ -9,6 +9,7 @@ import type { CheckOutcome } from "./checks/result";
 import { inspectDraftJobGuard } from "./draft-job-guard";
 import { readYamlObject } from "./repository-files";
 import { isWorkflowPath } from "./repository-paths";
+import { pullRequestOptions } from "./workflows";
 import type { RepoSnapshot } from "./snapshot";
 
 const REQUIRED_EVENTS = ["opened", "synchronize", "reopened", "ready_for_review"];
@@ -43,14 +44,6 @@ const WorkflowEvents = z.union([
   z.array(z.string()).min(1),
   ConfigObjectSchema.refine((events) => Object.keys(events).length > 0),
 ]);
-
-function pullRequestOptions(events: ConfigValue | undefined): ConfigValue | undefined {
-  if (events === "pull_request" || (Array.isArray(events) && events.includes("pull_request"))) {
-    return null;
-  }
-
-  return ConfigObjectSchema.safeParse(events).data?.pull_request;
-}
 
 type EventInspection =
   | { scope: "closed-only" }

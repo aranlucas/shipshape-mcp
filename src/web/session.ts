@@ -24,8 +24,6 @@ export const LOGIN_STATE_TTL_SECONDS = 10 * 60;
 
 export const WEB_LOGIN_STATE_PREFIX = "web_";
 
-const encoder = new TextEncoder();
-
 const SessionRecordSchema = z.strictObject({
   subject: z.string().min(1).max(256),
   login: GitHubOwnerInputSchema,
@@ -53,22 +51,9 @@ export interface WebSession {
   readonly userId: number;
 }
 
-function base64Url(bytes: ArrayBuffer | Uint8Array): string {
-  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-
-  return btoa(String.fromCodePoint(...view))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/u, "");
-}
-
-function digest(label: string, secret: string) {
-  return crypto.subtle.digest("SHA-256", encoder.encode(`${label}:${secret}`));
-}
-
 /** KV keys hold a hash of the cookie secret, never the secret itself. */
 async function sessionKey(secret: string) {
-  return `web:session:${base64Url(await digest("session", secret))}`;
+  return `web:session:${await browserBinding(`session:${secret}`)}`;
 }
 
 export async function createSession(
@@ -175,27 +160,23 @@ export async function consumeLoginState(
 
   await kv.delete(key);
 
-  const parsed = LoginStateSchema.safeParse(
-    (() => {
-      try {
-        const value: unknown = JSON.parse(serialized);
+  let record: z.infer<typeof LoginStateSchema>;
 
-        return value;
-      } catch {
-        return null;
-      }
-    })(),
-  );
-
-  if (!parsed.success || parsed.data.createdAt + LOGIN_STATE_TTL_SECONDS * 1_000 < Date.now()) {
+  try {
+    record = LoginStateSchema.parse(JSON.parse(serialized));
+  } catch {
     return null;
   }
 
-  if (!(await constantTimeEqual(parsed.data.binding, await browserBinding(browser)))) {
+  if (record.createdAt + LOGIN_STATE_TTL_SECONDS * 1_000 < Date.now()) {
     return null;
   }
 
-  const { codeVerifier, clientId, redirectUri } = parsed.data;
+  if (!(await constantTimeEqual(record.binding, await browserBinding(browser)))) {
+    return null;
+  }
+
+  const { codeVerifier, clientId, redirectUri } = record;
 
   return { codeVerifier, clientId, redirectUri };
 }

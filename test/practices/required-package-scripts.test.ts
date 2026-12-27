@@ -120,7 +120,6 @@ describe("required package scripts", () => {
   it.each<SnapshotOptions["files"]>([
     {},
     { "package.json": { error: "HTTP 403" } },
-    { "package.json": { error: "Read budget exceeded" } },
     { "package.json": "{" },
     { "package.json": "null" },
   ])("preserves unknown for unreadable or malformed manifests: %j", (files) => {

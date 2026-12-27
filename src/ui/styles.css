@@ -408,7 +408,8 @@ textarea::placeholder {
   color: var(--sounding);
 }
 
-.legend li {
+.legend li,
+.tallies li {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -447,12 +448,7 @@ textarea::placeholder {
   stroke-width: 1.25;
 }
 
-.mark-unknown .mark-frame {
-  fill: none;
-  stroke: var(--sounding);
-  stroke-width: 1.25;
-}
-
+.mark-unknown .mark-frame,
 .mark-unknown .mark-hatch {
   fill: none;
   stroke: var(--sounding);
@@ -516,7 +512,6 @@ textarea::placeholder {
 
 .rail-head h2 {
   font-size: var(--step-1);
-  font-weight: 650;
 }
 
 .rail-head p {
@@ -673,7 +668,6 @@ textarea::placeholder {
 
 .repo-link {
   font-weight: 600;
-  text-decoration: none;
   overflow-wrap: anywhere;
 }
 
@@ -789,7 +783,6 @@ textarea::placeholder {
 
 .panel-head h2 {
   font-size: var(--step-2);
-  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
@@ -1109,12 +1102,6 @@ textarea::placeholder {
   color: var(--sounding);
 }
 
-.tallies li {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-
 .tally-count {
   color: var(--ink);
   font-weight: 700;
@@ -1383,10 +1370,6 @@ textarea::placeholder {
     width: 100%;
   }
 
-  .legend {
-    margin-left: 0;
-  }
-
   .editor-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1433,9 +1416,5 @@ textarea::placeholder {
 
 .entry-evidence {
   color: var(--sounding);
-  font-size: var(--step--1);
-}
-
-.check a {
   font-size: var(--step--1);
 }

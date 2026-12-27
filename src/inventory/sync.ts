@@ -21,13 +21,6 @@ const installationSchema = z.object({
   }),
 });
 
-const inventoryPageSchema = z.object({
-  total_count: z.number().int().nonnegative(),
-  repositories: GitHubRepositorySchema.array(),
-});
-
-const repositoryItemSchema = inventoryPageSchema.shape.repositories.element;
-
 const pagination = { maxPages: 20, perPage: 100 } as const;
 
 interface InstallationRow {
@@ -76,16 +69,13 @@ export async function syncInventory(
     pagination,
   );
 
-  if (listed.metadata.nextUrl) {
+  if (listed.nextUrl) {
     throw new Error("GitHub installation inventory was truncated");
   }
 
   // Anyone can install a public App; never mint tokens for other accounts. Compare
   // account IDs: a renamed account's old login can be registered by someone else.
-  const installations = {
-    ...listed,
-    data: listed.data.filter((installation) => allowed.has(installation.account.id)),
-  };
+  const installations = listed.data.filter((installation) => allowed.has(installation.account.id));
 
   const existingInstallations = await env.DB.prepare(
     "SELECT DISTINCT installation_id FROM repositories",
@@ -94,14 +84,14 @@ export async function syncInventory(
   const syncedAt = new Date().toISOString();
 
   await Promise.all(
-    installations.data.map(async (installation) => {
+    installations.map(async (installation) => {
       const client = await installationClient(env, installation.id, clientOptions);
 
       const repositories = await octokitPaginate(
         client,
         "GET /installation/repositories",
         {},
-        repositoryItemSchema,
+        GitHubRepositorySchema,
         pagination,
       );
 
@@ -109,7 +99,7 @@ export async function syncInventory(
         toStoredRepository(repository, installation.id),
       );
 
-      if (repositories.metadata.nextUrl) {
+      if (repositories.nextUrl) {
         throw new Error(
           `GitHub repository inventory was truncated for installation ${installation.id}`,
         );
@@ -133,7 +123,7 @@ export async function syncInventory(
     }),
   );
 
-  const currentInstallationIds = new Set(installations.data.map((installation) => installation.id));
+  const currentInstallationIds = new Set(installations.map((installation) => installation.id));
 
   const removedInstallationIds = existingInstallations.results
     .map((row) => row.installation_id)

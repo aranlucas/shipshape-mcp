@@ -1,32 +1,16 @@
 // @vitest-environment happy-dom
-import {
-  focusManager,
-  onlineManager,
-  QueryClientProvider,
-  type QueryClient,
-} from "@tanstack/react-query";
-import { createElement } from "react";
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
+import { focusManager, onlineManager, type QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OverviewResponse, RepoDetailResponse, RepoSummary } from "@/api/contract";
 import { api, ApiError } from "@/ui/api";
-import { App } from "@/ui/app";
-import { createQueryClient, overviewQuery, repoQuery } from "@/ui/queries";
+import { overviewQuery, repoQuery } from "@/ui/queries";
 import { navigate } from "@/ui/router";
+import { repoSummary } from "@test/helpers/summaries";
+import { flushQueries, mount as mountDashboard, setUpDashboard } from "./dashboard";
 
 function repository(name: string, owner = "aranlucas"): RepoSummary {
-  return {
-    fullName: `${owner}/${name}`,
-    owner,
-    name,
-    private: false,
-    archived: false,
-    fork: false,
-    language: "TypeScript",
-    defaultBranch: "main",
-    pushedAt: null,
-    url: `https://github.com/${owner}/${name}`,
-  };
+  return repoSummary(`${owner}/${name}`);
 }
 
 const vienna = repository("vienna-travel");
@@ -107,22 +91,8 @@ let container: HTMLDivElement;
 let client: QueryClient;
 
 beforeEach(() => {
-  vi.useFakeTimers();
-  vi.stubGlobal("reportError", vi.fn());
-  client = createQueryClient();
-  vi.spyOn(api, "priorities").mockResolvedValue({
-    catalog: { sha: null, loadedAt: null },
-    actions: [],
-    remaining: 0,
-    unknown: [],
-    accepted: [],
-    notNeeded: [],
-    unchecked: 0,
-    excluded: 0,
-  });
+  ({ client, container } = setUpDashboard());
   window.history.replaceState(null, "", "/app/repos/aranlucas/vienna-travel");
-  container = document.createElement("div");
-  document.body.replaceChildren(container);
 });
 
 afterEach(() => {
@@ -136,19 +106,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function mount() {
-  render(
-    createElement(QueryClientProvider, { client }, createElement(App, { login: "aranlucas" })),
-    { container },
-  );
-  await flushQueries();
-  await flushQueries();
-}
-
-async function flushQueries() {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(1);
-  });
+function mount() {
+  return mountDashboard({ client, container });
 }
 
 async function poll() {
@@ -358,14 +317,10 @@ describe("repository panel during overview polling", () => {
     expect(overviewRequest).toHaveBeenCalledTimes(1);
 
     act(() => {
-      const button = [...container.querySelectorAll(".panel button")].find(
-        (item) => item.textContent === "Check again",
-      );
-
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new TypeError("Missing Check again button");
-      }
-
+      const button = within(container).getByRole("button", { name: "Check again" });
+      expect(button).toBeInstanceOf(HTMLButtonElement);
+      expect(button.textContent).toBe("Check again");
+      expect(button.closest(".panel")).not.toBeNull();
       button.click();
     });
     await flushQueries();
@@ -384,14 +339,9 @@ describe("repository panel during overview polling", () => {
     vi.spyOn(api, "repo").mockResolvedValue(detail());
     await mount();
     act(() => {
-      const button = [...container.querySelectorAll("button")].find(
-        (item) => item.textContent === "Check all again",
-      );
-
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new TypeError("Missing Check all again button");
-      }
-
+      const button = within(container).getByRole("button", { name: "Check all again" });
+      expect(button).toBeInstanceOf(HTMLButtonElement);
+      expect(button.textContent).toBe("Check all again");
       button.click();
     });
     await flushQueries();
@@ -638,7 +588,6 @@ describe("repository panel during overview polling", () => {
     vi.spyOn(api, "repo").mockResolvedValueOnce(detail()).mockReturnValue(updated.promise);
     await mount();
     const section = container.querySelector(".panel-section details");
-    expect(section).toBeInstanceOf(HTMLDetailsElement);
 
     if (!(section instanceof HTMLDetailsElement)) {
       throw new TypeError("Missing practice section");

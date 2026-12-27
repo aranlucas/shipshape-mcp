@@ -5,6 +5,7 @@ import { assert, afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "@/env";
 import worker from "@/index";
 import { AUTH_SCOPE, authTokenFixture, type AuthTokenFixture } from "@test/helpers/auth-token";
+import { cookie } from "@test/helpers/cookie";
 
 // SAFETY: the Workers test bindings supply AppEnv; each request overrides external Auth settings.
 const appEnv = env as AppEnv;
@@ -101,18 +102,6 @@ function mcpRequest(token?: string, headers: HeadersInit = {}): RequestInit {
     headers: requestHeaders,
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
   };
-}
-
-function cookie(response: Response, name: string) {
-  const value = new RegExp(`${name}=([^;,]+)`, "u").exec(
-    response.headers.get("Set-Cookie") ?? "",
-  )?.[1];
-
-  if (!value) {
-    throw new Error(`Missing ${name} cookie`);
-  }
-
-  return value;
 }
 
 describe("external Auth resource server", () => {

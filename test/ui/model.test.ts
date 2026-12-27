@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type {
-  CellResult,
-  OverviewResponse,
-  PracticeSummary,
-  RepoSummary,
-  ResultState,
-} from "@/api/contract";
+import type { CellResult, OverviewResponse, RepoSummary, ResultState } from "@/api/contract";
 import {
   compareTallies,
   needsAttention,
@@ -15,34 +9,10 @@ import {
   summarize,
   tallyRepo,
 } from "@/ui/model";
-
-function practice(id: string, kind: "files" | "settings", valid = true): PracticeSummary {
-  return {
-    id,
-    title: id,
-    summary: `${id} summary`,
-    kind,
-    valid,
-    error: valid ? null : "checks.0.type: Invalid option",
-    origin: "custom",
-    matchesBuiltIn: false,
-  };
-}
+import { practiceSummary as practice, repoSummary } from "@test/helpers/summaries";
 
 function repo(name: string, flags: Partial<RepoSummary> = {}): RepoSummary {
-  return {
-    fullName: `aranlucas/${name}`,
-    owner: "aranlucas",
-    name,
-    private: false,
-    archived: false,
-    fork: false,
-    language: "TypeScript",
-    defaultBranch: "main",
-    pushedAt: null,
-    url: `https://github.com/aranlucas/${name}`,
-    ...flags,
-  };
+  return repoSummary(`aranlucas/${name}`, flags);
 }
 
 function cell(state: ResultState): CellResult {

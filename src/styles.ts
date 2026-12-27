@@ -31,7 +31,6 @@ code { font-family: "Overpass Mono", ui-monospace, monospace; font-size: 0.92em;
 .site-shell { width: min(44rem, calc(100% - 2rem)); margin-inline: auto; padding: 1.25rem 0 3rem; }
 .masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
 .wordmark { font-size: 1.125rem; font-weight: 800; letter-spacing: -0.01em; text-decoration: none; }
-.wordmark span { color: var(--sounding); font-weight: 400; }
 .nav-list { display: flex; gap: 1.25rem; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
 .nav-list a { color: var(--sounding); text-decoration: none; }
 .nav-list a:hover { color: var(--ink); }
@@ -46,12 +45,9 @@ code { font-family: "Overpass Mono", ui-monospace, monospace; font-size: 0.92em;
 .consent-card, .legal-page { width: min(34rem, 100%); }
 .consent-card { padding: clamp(1.5rem, 5vw, 2.25rem); border: 1px solid var(--rule); border-top: 3px solid var(--ink); background: #fff; }
 .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.eyebrow { color: var(--sounding); font-size: 0.8125rem; }
 .consent-card h1, .legal-page h1 { margin-top: 1.75rem; font-size: clamp(1.75rem, 5vw, 2.25rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
 .consent-card p, .consent-card li, .legal-page p { margin-top: 0.9rem; color: var(--sounding); }
 .legal-page { padding: clamp(2rem, 8vw, 5rem) 0; }
-.scope-list { margin: 0.9rem 0 0; padding-left: 1.25rem; }
-.scope-list code { color: var(--ink); }
 .permission-note { padding: 0.7rem 0.9rem; border-left: 3px solid var(--rule); background: var(--shoal-soft); }
 .permission-note[role="alert"] { border-left-color: var(--hazard); background: #fbe9f3; color: var(--ink); }
 .legal-links { font-size: 0.8125rem; }

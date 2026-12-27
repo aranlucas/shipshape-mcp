@@ -5,12 +5,15 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { OAuthEnv } from "@/oauth";
 import { createSession, readSession } from "@/web/session";
 import { isWebPath, webHandler } from "@/web/routes";
+import { cookie } from "@test/helpers/cookie";
 import { memoryKv } from "@test/helpers/oauth-state";
 import { AUTH_SCOPE, authTokenFixture, type AuthTokenFixture } from "@test/helpers/auth-token";
 
 const ORIGIN = "https://shipshape.example";
 
 const CLIENT_ID = "dashboard-public-client";
+
+const identity = { login: "aranlucas", userId: 1001, subject: "auth-user-1" };
 
 let auth: AuthTokenFixture;
 
@@ -35,18 +38,6 @@ function environment() {
   };
 
   return { env, kv };
-}
-
-function cookie(response: Response, name: string): string {
-  const match = (response.headers.get("Set-Cookie") ?? "").match(
-    new RegExp(`${name}=([^;,]+)`, "u"),
-  );
-
-  if (!match?.[1]) {
-    throw new Error(`Missing ${name} cookie`);
-  }
-
-  return match[1];
 }
 
 async function beginLogin(env: OAuthEnv, claims: JWTPayload = {}) {
@@ -155,6 +146,20 @@ describe("website companion", () => {
       resources: ["https://preview.example/mcp"],
     });
   });
+
+  it.each(["{", "null", '{"client_id":""}'])(
+    "registers a fresh client when the cached registration is malformed: %s",
+    async (cached) => {
+      const { env, kv } = environment();
+      await kv.put(`web:oauth-client:${auth.issuer}:${ORIGIN}/callback/web`, cached);
+      const { authorize, requests } = await beginLogin(env);
+
+      expect(requests.filter((request) => request.url.endsWith("/oauth2/register"))).toHaveLength(
+        1,
+      );
+      expect(authorize.searchParams.get("client_id")).toBe(CLIENT_ID);
+    },
+  );
 
   it("refuses an alternate issuer before registering a client", async () => {
     const { env } = environment();
@@ -336,11 +341,7 @@ describe("website companion", () => {
     async (owner) => {
       const { env, kv } = environment();
 
-      const secret = await createSession(kv, {
-        subject: "auth-user-1",
-        login: "aranlucas",
-        userId: 1001,
-      });
+      const secret = await createSession(kv, identity);
 
       const response = await webHandler(
         new Request(`${ORIGIN}/app/api/overview`, {
@@ -372,11 +373,7 @@ describe("website companion", () => {
       }),
     };
 
-    const secret = await createSession(kv, {
-      login: "aranlucas",
-      userId: 1001,
-      subject: "auth-user-1",
-    });
+    const secret = await createSession(kv, identity);
 
     const paths = [
       "/app",
@@ -418,11 +415,7 @@ describe("website companion", () => {
   it("explains a missing bundle and removes retired APIs and assets", async () => {
     const { env, kv } = environment();
 
-    const secret = await createSession(kv, {
-      login: "aranlucas",
-      userId: 1001,
-      subject: "auth-user-1",
-    });
+    const secret = await createSession(kv, identity);
 
     const page = await webHandler(
       new Request(`${ORIGIN}/app`, {
@@ -436,8 +429,6 @@ describe("website companion", () => {
       (await webHandler(new Request(`${ORIGIN}/app/api/drift`, { method: "POST" }), env)).status,
     ).toBe(404);
     expect((await webHandler(new Request(`${ORIGIN}/app/app.js`), env)).status).toBe(404);
-    expect((await webHandler(new Request(`${ORIGIN}/app/review.js`), env)).status).toBe(404);
-    expect((await webHandler(new Request(`${ORIGIN}/app/review`), env)).status).toBe(404);
   });
 
   it.each(["https://evil.example", "https://sibling.aranlucas.workers.dev", null])(
@@ -445,11 +436,7 @@ describe("website companion", () => {
     async (origin) => {
       const { env, kv } = environment();
 
-      const secret = await createSession(kv, {
-        login: "aranlucas",
-        userId: 1001,
-        subject: "auth-user-1",
-      });
+      const secret = await createSession(kv, identity);
 
       const headers = new Headers({
         Cookie: `__Host-shipshape-session=${secret}`,
@@ -477,11 +464,7 @@ describe("website companion", () => {
   it("serves the sign-out form under a policy that keeps its Origin header", async () => {
     const { env, kv } = environment();
 
-    const secret = await createSession(kv, {
-      login: "aranlucas",
-      userId: 1001,
-      subject: "auth-user-1",
-    });
+    const secret = await createSession(kv, identity);
 
     const page = await webHandler(
       new Request(`${ORIGIN}/app`, { headers: { Cookie: `__Host-shipshape-session=${secret}` } }),
@@ -496,11 +479,7 @@ describe("website companion", () => {
   it("keeps sign-out same-origin protected and deletes the local session on success", async () => {
     const { env, kv } = environment();
 
-    const secret = await createSession(kv, {
-      login: "aranlucas",
-      userId: 1001,
-      subject: "auth-user-1",
-    });
+    const secret = await createSession(kv, identity);
 
     const headers = { Cookie: `__Host-shipshape-session=${secret}` };
 

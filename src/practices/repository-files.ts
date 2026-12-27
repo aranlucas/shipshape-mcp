@@ -4,6 +4,7 @@ import {
   type ConfigDocument,
   type ConfigValue,
 } from "./config-value";
+import type { CheckOutcome } from "./checks/result";
 import type { RepoSnapshot } from "./snapshot";
 import { parseYaml } from "./yaml";
 import { z } from "zod";
@@ -12,10 +13,16 @@ const FileText = z.string();
 
 const FileError = z.object({ error: z.string() });
 
-export type ReadResult<T> =
-  | { status: "available"; value: T }
-  | { status: "missing" }
-  | { status: "unavailable"; detail: string };
+interface MissingRead {
+  status: "missing";
+}
+
+interface UnavailableRead {
+  status: "unavailable";
+  detail: string;
+}
+
+export type ReadResult<T> = { status: "available"; value: T } | MissingRead | UnavailableRead;
 
 type Format = "json" | "yaml";
 
@@ -110,6 +117,17 @@ export function readConfigFile(
   const file = readTextFile(snapshot, path);
 
   return file.status === "available" ? cachedParse(snapshot, path, format, file.value) : file;
+}
+
+/** A missing file fails the check; an unreadable one leaves it unknown. */
+export function unreadableOutcome(
+  file: MissingRead | UnavailableRead,
+  path: string,
+  missingDetail: string,
+): CheckOutcome {
+  return file.status === "missing"
+    ? { state: "fail", path, detail: missingDetail }
+    : { state: "unknown", path, detail: file.detail };
 }
 
 export function readYamlObject(

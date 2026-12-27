@@ -1,4 +1,4 @@
-import { healthResponse, landingHandler, privacyPageResponse } from "@/landing";
+import { healthResponse, landingHandler } from "@/landing";
 import { describe, expect, it } from "vitest";
 
 describe("public landing handlers", () => {
@@ -34,7 +34,7 @@ describe("public landing handlers", () => {
     expect(health.status).toBe(200);
     expect(await health.json()).toEqual({ status: "ok" });
 
-    const privacy = privacyPageResponse();
+    const privacy = landingHandler(new Request("https://shipshape.example/privacy"));
     expect(privacy.status).toBe(200);
     expect(await privacy.text()).toContain("Privacy");
     expect(privacy.headers.get("X-Frame-Options")).toBe("DENY");

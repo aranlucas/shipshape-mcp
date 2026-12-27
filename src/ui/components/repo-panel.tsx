@@ -45,40 +45,25 @@ function close() {
 }
 
 /** Behind, accepted and couldn't-check are expanded; following and doesn't-apply fold away. */
+const SECTIONS: Array<Pick<Section, "state" | "open">> = [
+  { state: "pending", open: true },
+  { state: "fail", open: true },
+  { state: "accepted", open: true },
+  { state: "unknown", open: true },
+  { state: "pass", open: false },
+  { state: "not_applicable", open: false },
+];
+
+const displayed = (entry: Entry) => (entry.result.checkedAt ? entry.result.state : "pending");
+
 function sectionsFor(detail: RepoDetailResponse): Section[] {
   const valid = detail.practices.filter((entry) => entry.practice.valid);
-  const checked = valid.filter((entry) => entry.result.checkedAt !== null);
 
-  const sections: Section[] = [
-    {
-      state: "pending",
-      open: true,
-      entries: valid.filter((entry) => entry.result.checkedAt === null),
-    },
-    {
-      state: "fail",
-      open: true,
-      entries: checked.filter((entry) => entry.result.state === "fail"),
-    },
-    {
-      state: "accepted",
-      open: true,
-      entries: checked.filter((entry) => entry.result.state === "accepted"),
-    },
-    {
-      state: "unknown",
-      open: true,
-      entries: checked.filter((entry) => entry.result.state === "unknown"),
-    },
-    { state: "pass", open: false, entries: valid.filter((entry) => entry.result.state === "pass") },
-    {
-      state: "not_applicable",
-      open: false,
-      entries: valid.filter((entry) => entry.result.state === "not_applicable"),
-    },
-  ];
+  return SECTIONS.flatMap(({ state, open }) => {
+    const entries = valid.filter((entry) => displayed(entry) === state);
 
-  return sections.filter((section) => section.entries.length > 0);
+    return entries.length > 0 ? [{ state, open, entries }] : [];
+  });
 }
 
 const NOT_SET = new Set([null, "false"]);

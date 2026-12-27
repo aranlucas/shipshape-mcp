@@ -5,24 +5,16 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { installationClient } from "./app";
 import type { GitHubOctokit } from "./client";
+import { bundledBuiltIns } from "../practices/built-in";
+import { GitTreeResponseSchema } from "../practices/catalog";
+import { PracticeAlreadyExistsError } from "../practices/catalog-definition";
 import { getRepository } from "../practices/store";
-import { RepoPath } from "../practices/schema";
+import { PracticeIdSchema, RepoPath } from "../practices/schema";
 
 const GitHubRefSchema = z.object({
   object: z.object({ sha: z.string(), type: z.string().optional() }),
 });
 const GitHubCommitSchema = z.object({ tree: z.object({ sha: z.string() }) });
-const GitHubTreeSchema = z.object({
-  truncated: z.boolean(),
-  tree: z.array(
-    z.object({
-      path: z.string(),
-      mode: z.string(),
-      type: z.string(),
-      sha: z.string().nullable(),
-    }),
-  ),
-});
 const GitHubShaSchema = z.object({ sha: z.string() });
 
 export class CatalogWriteRefusedError extends Error {
@@ -35,6 +27,7 @@ export class CatalogWriteRefusedError extends Error {
 }
 
 export interface CatalogChange {
+  createOnly?: true;
   practiceId: string;
   delete?: boolean;
   /** With delete: leave a `disabled` marker so the built-in practice stays off. */
@@ -52,28 +45,17 @@ interface TreeEntry {
   content?: string;
 }
 
-type RepositoryParts = [string, string];
-type RouteParameters = Record<string, string>;
 type WriteParameters = Record<string, string | number | boolean | TreeEntry[] | string[]>;
-
-function splitRepository(repository: string): RepositoryParts | null {
-  const match = repository.match(/^([^/]+)\/([^/]+)$/u);
-
-  return match?.[1] && match[2] ? [match[1], match[2]] : null;
-}
 
 export function assertCatalogWrite(
   env: Pick<AppEnv, "CATALOG_REPO">,
   owner: string,
   repo: string,
 ): void {
-  const configured = splitRepository(env.CATALOG_REPO);
+  const configured = env.CATALOG_REPO.toLowerCase();
 
-  if (
-    !configured ||
-    configured[0].toLowerCase() !== owner.toLowerCase() ||
-    configured[1].toLowerCase() !== repo.toLowerCase()
-  ) {
+  // Both the two-component shape and the match are needed: the configured name is a plain string.
+  if (!/^[^/]+\/[^/]+$/u.test(configured) || configured !== `${owner}/${repo}`.toLowerCase()) {
     throw new CatalogWriteRefusedError(owner, repo);
   }
 }
@@ -82,10 +64,6 @@ function validatePath(path: string): void {
   if (!RepoPath.safeParse(path).success) {
     throw new Error("Catalog file path is invalid");
   }
-}
-
-function routeParameters(owner: string, repo: string, extra: RouteParameters = {}) {
-  return { owner, repo, ...extra };
 }
 
 async function writeRequest<T>(
@@ -123,8 +101,12 @@ function deletionEntry(entry: TreeEntry): TreeEntry {
 }
 
 export async function commitCatalogChange(env: AppEnv, change: CatalogChange): Promise<string> {
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(change.practiceId) || change.practiceId.length > 64) {
+  if (!PracticeIdSchema.safeParse(change.practiceId).success) {
     throw new Error("Practice id is invalid");
+  }
+
+  if (change.createOnly && bundledBuiltIns().practices.some(({ id }) => id === change.practiceId)) {
+    throw new PracticeAlreadyExistsError(change.practiceId);
   }
 
   if (change.files !== undefined) {
@@ -155,7 +137,7 @@ export async function commitCatalogChange(env: AppEnv, change: CatalogChange): P
     retry: false,
     access: { kind: "catalog-write", repository: repo },
   });
-  const coordinates = routeParameters(owner, repo);
+  const coordinates = { owner, repo };
   const details = z
     .object({ default_branch: z.string().min(1) })
     .parse((await client.request("GET /repos/{owner}/{repo}", coordinates)).data);
@@ -175,15 +157,25 @@ export async function commitCatalogChange(env: AppEnv, change: CatalogChange): P
     tree_sha: baseTreeSha,
     recursive: "1",
   });
-  const parsedTree = GitHubTreeSchema.parse(tree.data);
+  const parsedTree = GitTreeResponseSchema.parse(tree.data);
 
   if (parsedTree.truncated) {
     throw new Error("Catalog tree is truncated");
   }
 
   const baseEntries = parsedTree.tree;
-  const prefix = `practices/${change.practiceId}/`;
+  const folder = `practices/${change.practiceId}`;
+  const prefix = `${folder}/`;
   const current = baseEntries.filter((entry) => entry.path.startsWith(prefix));
+
+  // Check the tree we commit against. A later concurrent commit blocks the non-forced ref update.
+  if (
+    change.createOnly &&
+    (current.length > 0 || baseEntries.some(({ path }) => path === folder))
+  ) {
+    throw new PracticeAlreadyExistsError(change.practiceId);
+  }
+
   const currentBlobs = current.filter((entry) => entry.type === "blob");
   const entries: TreeEntry[] = [];
 

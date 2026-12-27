@@ -7,6 +7,7 @@ import type {
   PracticeDetailResponse,
   PracticeOrigin,
   PracticeSummary,
+  SavePracticeRequest,
 } from "../../api/contract";
 import { ApiError } from "../api";
 import { Distribution } from "../components/distribution";
@@ -21,6 +22,7 @@ import {
   savePracticeMutationOptions,
 } from "../mutations";
 import { originNote } from "../origin";
+import { RESERVED_PRACTICE_ID } from "../../dashboard-routes";
 import { linkHandler, navigate, paths } from "../router";
 import { practiceQuery } from "../queries";
 import { yamlId } from "../yaml-id";
@@ -336,6 +338,15 @@ function PracticeForm({ overview, id, detail }: FormProps) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(original) || id === null;
   const summary = overview.practices.find((item) => item.id === id) ?? detail?.practice ?? null;
 
+  function showError(fallback: string) {
+    return (cause: Error) =>
+      setResult({
+        ok: false,
+        error: cause instanceof ApiError ? cause.message : fallback,
+        issues: cause instanceof ApiError ? cause.issues : [],
+      });
+  }
+
   function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -357,17 +368,48 @@ function PracticeForm({ overview, id, detail }: FormProps) {
       return;
     }
 
+    if (target === RESERVED_PRACTICE_ID) {
+      setResult({
+        ok: false,
+        error: "This id is reserved.",
+        issues: [
+          { path: "id", message: `"${target}" is the new-practice page. Choose another id.` },
+        ],
+      });
+
+      return;
+    }
+
+    if (id === null && overview.practices.some((practice) => practice.id === target)) {
+      setResult({
+        ok: false,
+        error: `A practice with the id ${target} already exists.`,
+        issues: [
+          {
+            path: "id",
+            message:
+              "Saving would replace its definition, instructions and files. Open it to edit, or choose another id.",
+          },
+        ],
+      });
+
+      return;
+    }
+
     setResult(null);
 
+    const body: SavePracticeRequest = {
+      yaml: draft.yaml,
+      instructions: draft.instructions.trim() ? draft.instructions : null,
+      files: draft.files,
+    };
+
+    if (id === null) {
+      body.createOnly = true;
+    }
+
     saveMutation.mutate(
-      {
-        id: target,
-        body: {
-          yaml: draft.yaml,
-          instructions: draft.instructions.trim() ? draft.instructions : null,
-          files: draft.files,
-        },
-      },
+      { id: target, body },
       {
         onSuccess: (saved, variables) => {
           setResult({ ok: true, ...saved });
@@ -376,12 +418,7 @@ function PracticeForm({ overview, id, detail }: FormProps) {
             navigate(paths.practice(variables.id), { replace: true });
           }
         },
-        onError: (cause) =>
-          setResult({
-            ok: false,
-            error: cause instanceof ApiError ? cause.message : "The practice couldn't be saved.",
-            issues: cause instanceof ApiError ? cause.issues : [],
-          }),
+        onError: showError("The practice couldn't be saved."),
       },
     );
   }
@@ -399,12 +436,7 @@ function PracticeForm({ overview, id, detail }: FormProps) {
           navigate(paths.practices, { replace: true });
         }
       },
-      onError: (cause) =>
-        setResult({
-          ok: false,
-          error: cause instanceof ApiError ? cause.message : "The practice couldn't be removed.",
-          issues: [],
-        }),
+      onError: showError("The practice couldn't be removed."),
     });
   }
 
@@ -425,12 +457,7 @@ function PracticeForm({ overview, id, detail }: FormProps) {
         setConfirming(null);
         setResult(null);
       },
-      onError: (cause) =>
-        setResult({
-          ok: false,
-          error: cause instanceof ApiError ? cause.message : "The practice couldn't be reset.",
-          issues: [],
-        }),
+      onError: showError("The practice couldn't be reset."),
     });
   }
 

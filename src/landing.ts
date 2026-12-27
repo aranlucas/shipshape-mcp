@@ -84,10 +84,6 @@ export function landingHandler(request: Request): Response {
   }
 }
 
-export function privacyPageResponse(): Response {
-  return htmlResponse(PRIVACY_PAGE);
-}
-
 export function healthResponse(): Response {
   const headers = securityHeaders();
   headers.set("Content-Type", "application/json; charset=utf-8");

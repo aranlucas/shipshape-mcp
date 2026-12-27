@@ -1,43 +1,28 @@
 import { z } from "zod";
+import { firstNonPassing, type CheckOutcome } from "./checks/result";
+import { readConfigFile } from "./repository-files";
 import { isPackageManifestPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
 
 const Manifest = z.object({ scripts: z.object({ test: z.string().trim().min(1) }) });
-
-const FileError = z.object({ error: z.string() });
-
-const FileText = z.string();
 
 const DIRECT_VITEST =
   /^(?:vitest|pnpm(?:\s+exec)?\s+vitest|npx(?:\s+--no-install)?\s+vitest|npm\s+exec\s+(?:--\s+)?vitest|yarn(?:\s+exec)?\s+vitest|bunx\s+vitest|bun\s+x\s+vitest)((?:\s+[\w./=,:+@%-]+)*)$/u;
 
 const INFORMATION_ONLY = /(?:^|\s)(?:--help|--version|-h|-v)(?:=|\s|$)|^\s*(?:list|init)(?:\s|$)/u;
 
-interface Inspection {
-  state: "pass" | "fail" | "unknown";
-  path: string | null;
-  detail: string;
-}
+function inspectManifest(snapshot: RepoSnapshot, path: string): CheckOutcome {
+  const file = readConfigFile(snapshot, path, "json");
 
-function inspectManifest(snapshot: RepoSnapshot, path: string): Inspection {
-  const value = snapshot.files.get(path);
-  const text = FileText.safeParse(value);
-
-  if (!text.success) {
+  if (file.status !== "available") {
     return {
       state: "unknown",
       path,
-      detail: FileError.safeParse(value).data?.error ?? `${path} could not be read.`,
+      detail: file.status === "unavailable" ? file.detail : `${path} could not be read.`,
     };
   }
 
-  let manifest: ReturnType<typeof Manifest.safeParse>;
-
-  try {
-    manifest = Manifest.safeParse(JSON.parse(text.data));
-  } catch {
-    return { state: "unknown", path, detail: `${path} could not be parsed.` };
-  }
+  const manifest = Manifest.safeParse(file.value);
 
   if (!manifest.success) {
     return { state: "fail", path, detail: "Declare a non-empty scripts.test that runs Vitest." };
@@ -65,7 +50,7 @@ function inspectManifest(snapshot: RepoSnapshot, path: string): Inspection {
   };
 }
 
-export function inspectVitestTestScripts(snapshot: RepoSnapshot): Inspection {
+export function inspectVitestTestScripts(snapshot: RepoSnapshot): CheckOutcome {
   if (!snapshot.tree) {
     return {
       state: "unknown",
@@ -77,16 +62,10 @@ export function inspectVitestTestScripts(snapshot: RepoSnapshot): Inspection {
   const paths = [...snapshot.tree.paths].filter(isPackageManifestPath).toSorted();
 
   const inspections = paths.map((path) => inspectManifest(snapshot, path));
-  const failure = inspections.find((inspection) => inspection.state === "fail");
+  const nonPassing = firstNonPassing(inspections);
 
-  if (failure) {
-    return failure;
-  }
-
-  const unknown = inspections.find((inspection) => inspection.state === "unknown");
-
-  if (unknown) {
-    return unknown;
+  if (nonPassing) {
+    return nonPassing;
   }
 
   return snapshot.tree.truncated

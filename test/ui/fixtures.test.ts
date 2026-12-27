@@ -25,6 +25,13 @@ it("uses shipped definitions and restores them after editing an override", () =>
   });
 });
 
+it("refuses to create over a shipped practice and preserves its contents", () => {
+  const edited = yaml.replace(/title:.*$/mu, "title: Another title");
+  const body = JSON.stringify({ yaml: edited, createOnly: true });
+  expect(handleFixtureRequest("PUT", url, body).status).toBe(409);
+  expect(handleFixtureRequest("GET", url, "").body).toMatchObject({ yaml });
+});
+
 it("rejects unsupported practice checks using the actual practice schema", () => {
   const invalid = yaml.replace(/type: [^\n]+/u, "type: invented-check");
   expect(handleFixtureRequest("PUT", url, JSON.stringify({ yaml: invalid })).status).toBe(400);

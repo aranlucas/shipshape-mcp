@@ -14,7 +14,7 @@ export function inspectPath(check: PathCheck, snapshot: RepoSnapshot): CheckOutc
 
   switch (parsed.status) {
     case "missing":
-      return { state: "fail", path: check.file };
+      return { state: "fail", path: check.file, pathMissing: true };
     case "unavailable":
       return { state: "unknown", path: check.file, detail: parsed.detail };
     case "available": {
@@ -44,6 +44,7 @@ export function inspectDependency(check: DependencyCheck, snapshot: RepoSnapshot
       state: parsed.status === "missing" ? "fail" : "unknown",
       path: check.file,
       detail: parsed.status === "unavailable" ? parsed.detail : null,
+      pathMissing: parsed.status === "missing",
     };
   }
 

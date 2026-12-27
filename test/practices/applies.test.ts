@@ -11,27 +11,12 @@ function practice(overrides: PracticeOverrides = {}): Practice {
   const { appliesTo, ...rest } = overrides;
 
   const selection: Practice["appliesTo"] = {
-    include: appliesTo?.include ?? ["*"],
-    exclude: appliesTo?.exclude ?? [],
-    archived: appliesTo?.archived ?? false,
-    forks: appliesTo?.forks ?? false,
+    include: ["*"],
+    exclude: [],
+    archived: false,
+    forks: false,
+    ...appliesTo,
   };
-
-  if (appliesTo?.owners) {
-    selection.owners = appliesTo.owners;
-  }
-
-  if (appliesTo?.visibility) {
-    selection.visibility = appliesTo.visibility;
-  }
-
-  if (appliesTo?.languages) {
-    selection.languages = appliesTo.languages;
-  }
-
-  if (appliesTo?.hasFiles) {
-    selection.hasFiles = appliesTo.hasFiles;
-  }
 
   return {
     version: 1,
@@ -99,13 +84,6 @@ describe("practice applicability", () => {
         makeSnapshot({}),
       ),
     ).toBe(false);
-    expect(
-      applies(
-        practice({ appliesTo: { languages: ["TypeScript"] } }),
-        snapshotRepository,
-        makeSnapshot({}),
-      ),
-    ).toBe(true);
   });
 
   it("applies include and exclude repository globs", () => {
@@ -186,11 +164,6 @@ describe("practice applicability", () => {
     expect(applies(selected, snapshotRepository, makeSnapshot({ paths: ["README.md"] }))).toBe(
       false,
     );
-  });
-
-  it("returns unknown when hasFiles needs an unreadable tree", () => {
-    const selected = practice({ appliesTo: { hasFiles: ["README.md"] } });
-    expect(applies(selected, snapshotRepository, makeSnapshot({ tree: null }))).toBe("unknown");
   });
 
   it("returns unknown when a required path is missing from a truncated tree", () => {

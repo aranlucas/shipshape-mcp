@@ -87,10 +87,10 @@ describe("semantic Oxforge inspection", () => {
 
 const dependabot = CheckSchema.parse({ type: "dependabot-grouped" });
 
-function groupedConfig(group = "weekly", limit = 1) {
+function groupedConfig(group = "weekly", limit = 1, schedule?: Record<string, string>) {
   return JSON.stringify({
     version: 2,
-    "multi-ecosystem-groups": { weekly: { "open-pull-requests-limit": limit } },
+    "multi-ecosystem-groups": { weekly: { "open-pull-requests-limit": limit, schedule } },
     updates: [
       {
         "package-ecosystem": "npm",
@@ -123,6 +123,34 @@ describe("semantic Dependabot grouping", () => {
       groupedResult("multi-ecosystem-groups: {weekly: {schedule: {interval: weekly}}}").state,
     ).toBe("fail");
   });
+  it("checks the schedule on the group the updates select, not a fixed group name", () => {
+    const scheduled = CheckSchema.parse({
+      type: "dependabot-grouped",
+      schedule: { interval: "weekly", day: "thursday", time: "06:00" },
+    });
+
+    const withSchedule = (schedule: Record<string, string>) => groupedConfig("weekly", 1, schedule);
+
+    const run = (content: string) =>
+      runCheck(
+        scheduled,
+        makeSnapshot({
+          paths: [".github/dependabot.yml"],
+          files: { ".github/dependabot.yml": content },
+        }),
+        {},
+      );
+
+    expect(run(withSchedule({ interval: "weekly", day: "thursday", time: "06:00" })).state).toBe(
+      "pass",
+    );
+    expect(run(withSchedule({ interval: "daily" })).state).toBe("fail");
+    expect(run(withSchedule({ interval: "weekly", day: "monday", time: "06:00" })).state).toBe(
+      "fail",
+    );
+    expect(run(groupedConfig()).state).toBe("fail");
+  });
+
   it("does not pass invalid manifests or unverified ecosystems", () => {
     expect(groupedResult(groupedConfig().replace('"version":2', '"version":1')).state).toBe("fail");
     expect(groupedResult(groupedConfig().replaceAll('"directory":"/",', "")).state).toBe("fail");

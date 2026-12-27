@@ -3,16 +3,11 @@ import { runCheck } from "@/practices/checks";
 import { CheckSchema } from "@/practices/schema";
 import { makeSnapshot, type SnapshotOptions, type SnapshotValue } from "@test/helpers/snapshot";
 
-function evaluate(
-  type: "portless-dev",
-  manifest: SnapshotValue,
-  options: SnapshotOptions = {},
-  directory = ".",
-) {
+function evaluate(manifest: SnapshotValue, options: SnapshotOptions = {}, directory = ".") {
   const path = directory === "." ? "package.json" : `${directory}/package.json`;
 
   return runCheck(
-    CheckSchema.parse({ type, directory }),
+    CheckSchema.parse({ type: "portless-dev", directory }),
     makeSnapshot({ paths: [path], files: { [path]: JSON.stringify(manifest) }, ...options }),
     {},
   );
@@ -32,9 +27,7 @@ describe("Portless local development", () => {
     "varlock run --inject vars -- portless run vite",
     "pnpm exec varlock run --inject vars -- portless run cf dev",
   ])("accepts a default server with a local dependency: %s", (dev) => {
-    expect(evaluate("portless-dev", { scripts: { dev }, devDependencies: portless }).state).toBe(
-      "pass",
-    );
+    expect(evaluate({ scripts: { dev }, devDependencies: portless }).state).toBe("pass");
   });
 
   it.each([
@@ -47,7 +40,7 @@ describe("Portless local development", () => {
     "varlock run --inject vars -- vite",
   ])("fails a default web server bypassing Portless: %s", (dev) => {
     expect(
-      evaluate("portless-dev", {
+      evaluate({
         scripts: { dev, "dev:portless": "portless run next dev" },
         devDependencies: portless,
       }).state,
@@ -55,9 +48,9 @@ describe("Portless local development", () => {
   });
 
   it("requires a local dev dependency rather than a global or production install", () => {
-    expect(evaluate("portless-dev", { scripts: { dev: "portless run vite" } }).state).toBe("fail");
+    expect(evaluate({ scripts: { dev: "portless run vite" } }).state).toBe("fail");
     expect(
-      evaluate("portless-dev", {
+      evaluate({
         scripts: { dev: "portless run vite" },
         dependencies: portless,
       }).state,
@@ -66,19 +59,19 @@ describe("Portless local development", () => {
 
   it("resolves default script aliases and detects a shadowed binary", () => {
     expect(
-      evaluate("portless-dev", {
+      evaluate({
         scripts: { dev: "pnpm web", web: "portless run next dev" },
         devDependencies: portless,
       }).state,
     ).toBe("pass");
     expect(
-      evaluate("portless-dev", {
+      evaluate({
         scripts: { dev: "pnpm web", web: "next dev" },
         devDependencies: portless,
       }).state,
     ).toBe("fail");
     expect(
-      evaluate("portless-dev", {
+      evaluate({
         scripts: { dev: "pnpm portless", portless: "vite" },
         devDependencies: portless,
       }).state,
@@ -99,20 +92,18 @@ describe("Portless local development", () => {
     "pnpm dlx portless run vite",
     "PORT=3000 portless run next dev",
   ])("keeps unsupported or non-server commands unknown: %s", (dev) => {
-    expect(evaluate("portless-dev", { scripts: { dev }, devDependencies: portless }).state).toBe(
-      "unknown",
-    );
+    expect(evaluate({ scripts: { dev }, devDependencies: portless }).state).toBe("unknown");
   });
 
   it("bounds cyclic and deep aliases", () => {
-    expect(evaluate("portless-dev", { scripts: { dev: "pnpm dev" } }).state).toBe("unknown");
+    expect(evaluate({ scripts: { dev: "pnpm dev" } }).state).toBe("unknown");
 
     const aliases = Object.fromEntries(
       Array.from({ length: 9 }, (_, i) => [`s${i}`, `pnpm s${i + 1}`]),
     );
 
     expect(
-      evaluate("portless-dev", {
+      evaluate({
         scripts: { dev: "pnpm s0", ...aliases, s9: "portless run vite" },
         devDependencies: portless,
       }).state,
@@ -120,7 +111,7 @@ describe("Portless local development", () => {
   });
 
   it("does not invent development scripts for libraries", () => {
-    expect(evaluate("portless-dev", {})).toMatchObject({
+    expect(evaluate({})).toMatchObject({
       state: "pass",
       detail: "No scripts.dev declared; no default web server to check.",
     });
@@ -129,7 +120,6 @@ describe("Portless local development", () => {
   it("checks the requested workspace directory without using the root dependency", () => {
     expect(
       evaluate(
-        "portless-dev",
         { scripts: { dev: "portless run vite" } },
         {
           paths: ["package.json", "apps/web/package.json"],
@@ -148,17 +138,16 @@ describe.each(["portless-dev"] as const)("%s evidence", (type) => {
   it.each<SnapshotOptions["files"]>([
     {},
     { "package.json": { error: "HTTP 403" } },
-    { "package.json": { error: "Read budget exceeded" } },
     { "package.json": "{" },
     { "package.json": "null" },
     { "package.json": '{"scripts":{"dev":false}}' },
   ])("keeps unreadable and malformed manifests unknown: %j", (files) => {
-    expect(evaluate(type, {}, { files }).state).toBe("unknown");
+    expect(evaluate({}, { files }).state).toBe("unknown");
   });
 
   it("distinguishes missing manifests from incomplete inventories", () => {
-    expect(evaluate(type, {}, { paths: [], files: {} }).state).toBe("fail");
-    expect(evaluate(type, {}, { paths: [], files: {}, truncated: true }).state).toBe("unknown");
+    expect(evaluate({}, { paths: [], files: {} }).state).toBe("fail");
+    expect(evaluate({}, { paths: [], files: {}, truncated: true }).state).toBe("unknown");
   });
 
   it("rejects unknown options and unsafe paths", () => {

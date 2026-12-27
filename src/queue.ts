@@ -14,20 +14,16 @@ import {
   retryJob,
   type EvaluationJob,
   type RunOptions,
+  type RunTarget,
 } from "./jobs/store";
 import { bundledBuiltIns } from "./practices/built-in";
 import { readStoredCatalog } from "./practices/catalog";
 import { evaluateRepository, EvaluationCooldown } from "./practices/evaluate";
-import {
-  listRepositories,
-  readResults,
-  setResultsRetrying,
-  type StoredRepository,
-} from "./practices/store";
+import { listRepositories, readResults, setResultsRetrying } from "./practices/store";
 
 export async function enqueueRepositories(
   env: AppEnv,
-  repos: StoredRepository[],
+  repos: RunTarget[],
   reason: EvaluationMessage["reason"],
   options: RunOptions = {},
 ): Promise<number> {

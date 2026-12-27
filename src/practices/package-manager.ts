@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { invokesShellCommand } from "./shell-command";
 import { isConfigObject, type ConfigValue } from "./config-value";
-import type { CheckOutcome } from "./checks/result";
+import { firstNonPassing, type CheckOutcome } from "./checks/result";
 import { readConfigFile } from "./repository-files";
 import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
@@ -123,16 +123,10 @@ function inspectPolicy(snapshot: RepoSnapshot, setupOnly: boolean): CheckOutcome
       : [],
   );
 
-  const failure = inspections.find((item) => item.state === "fail");
+  const nonPassing = firstNonPassing(inspections);
 
-  if (failure) {
-    return failure;
-  }
-
-  const unknown = inspections.find((item) => item.state === "unknown");
-
-  if (unknown) {
-    return unknown;
+  if (nonPassing) {
+    return nonPassing;
   }
 
   return snapshot.tree.truncated

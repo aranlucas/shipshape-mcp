@@ -1,6 +1,12 @@
 import type { PracticeOrigin, PracticeSummary } from "../api/contract";
 import { parsePractice, type ParsedPractice } from "./schema";
 
+export class PracticeAlreadyExistsError extends Error {
+  constructor(id: string) {
+    super(`A practice with the id ${id} already exists. Open it to edit, or choose another id.`);
+  }
+}
+
 export interface CatalogPractice {
   id: string;
   folder: string;

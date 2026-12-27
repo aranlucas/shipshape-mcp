@@ -57,13 +57,11 @@ export interface LintGraph {
   uncertain: boolean;
   missing: boolean;
   legacy: string[];
-  paths: string[];
 }
 
 export function inspectLintConfig(
   files: Readonly<Record<string, string | null>>,
   path: string,
-  complete: boolean,
   visiting = new Set<string>(),
   budget?: TraversalBudget,
 ): LintGraph {
@@ -74,7 +72,6 @@ export function inspectLintConfig(
     uncertain: false,
     missing: false,
     legacy: [],
-    paths: [path],
   };
 
   if (visiting.has(path) || visiting.size >= 16 || traversal.remaining <= 0) {
@@ -84,7 +81,7 @@ export function inspectLintConfig(
   traversal.remaining -= 1;
 
   if (!Object.hasOwn(files, path)) {
-    return { ...result, missing: complete, uncertain: !complete };
+    return { ...result, missing: true };
   }
 
   const config = /\.jsonc?$/.test(path) ? parseConfig(files[path]) : null;
@@ -174,13 +171,12 @@ export function inspectLintConfig(
       continue;
     }
 
-    const child = inspectLintConfig(files, resolved, complete, next, traversal);
+    const child = inspectLintConfig(files, resolved, next, traversal);
     result.preset ||= child.preset;
     result.uncertain ||= child.uncertain;
     result.missing ||= child.missing;
     result.legacy.push(...child.legacy);
-    result.paths.push(...child.paths);
   }
 
-  return { ...result, paths: [...new Set(result.paths)], legacy: [...new Set(result.legacy)] };
+  return { ...result, legacy: [...new Set(result.legacy)] };
 }

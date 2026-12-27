@@ -1,7 +1,8 @@
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppEnv } from "@/env";
+import { jsonResponse } from "@test/helpers/json";
 import { syncInventory } from "@/inventory/sync";
 import {
   deleteRepositoriesNotIn,
@@ -17,8 +18,6 @@ interface RepositoryOptions {
   archived?: boolean;
   fork?: boolean;
 }
-
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 interface StoredRow {
   full_name: string;
@@ -54,7 +53,14 @@ const installations = [
   { id: 3, account: { id: 3003, login: "stranger", type: "User" } },
 ];
 
+// SAFETY: cloudflare:test provides every runtime binding used by syncInventory; its generated Env omits only the typed OAuth helper.
+const appEnv = env as AppEnv;
+
 describe("repository inventory", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(async () => {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM results"),
@@ -73,13 +79,6 @@ describe("repository inventory", () => {
         const request = new Request(input, requestInit);
         const url = new URL(request.url);
 
-        const jsonResponse = (body: JsonValue, responseInit?: ResponseInit) => {
-          const response = Response.json(body, responseInit);
-          Object.defineProperty(response, "url", { value: url.toString() });
-
-          return response;
-        };
-
         if (
           request.method === "POST" &&
           /\/app\/installations\/\d+\/access_tokens$/u.test(url.pathname)
@@ -87,7 +86,7 @@ describe("repository inventory", () => {
           const installationId = url.pathname.split("/")[3];
 
           return Promise.resolve(
-            jsonResponse({
+            jsonResponse(url, {
               token: `installation-token-${installationId}`,
               expires_at: "2030-01-01T00:00:00Z",
             }),
@@ -95,7 +94,7 @@ describe("repository inventory", () => {
         }
 
         if (request.method === "GET" && url.pathname === "/app/installations") {
-          return Promise.resolve(jsonResponse(installations));
+          return Promise.resolve(jsonResponse(url, installations));
         }
 
         if (request.method === "GET" && url.pathname === "/installation/repositories") {
@@ -122,7 +121,7 @@ describe("repository inventory", () => {
             const incomplete = aranRepositories.slice(0, -1);
 
             return Promise.resolve(
-              jsonResponse({
+              jsonResponse(url, {
                 total_count: pageMode === "malformed" ? "4" : aranRepositories.length,
                 repositories: incomplete,
               }),
@@ -132,6 +131,7 @@ describe("repository inventory", () => {
           if (installationId === 2 && page === 2) {
             return Promise.resolve(
               jsonResponse(
+                url,
                 {
                   total_count: repositories.length + 1,
                   repositories: [repository("sidequest-labs", "worker")],
@@ -143,6 +143,7 @@ describe("repository inventory", () => {
 
           return Promise.resolve(
             jsonResponse(
+              url,
               {
                 total_count: repositories.length + (installationId === 2 ? 1 : 0),
                 repositories,
@@ -165,120 +166,114 @@ describe("repository inventory", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    try {
-      // SAFETY: cloudflare:test provides every runtime binding used by syncInventory; its generated Env omits only the typed OAuth helper.
-      const appEnv = env as AppEnv;
-      const first = await syncInventory(appEnv);
+    const first = await syncInventory(appEnv);
+    expect(
+      fetchMock.mock.calls.some(([input]) =>
+        String(input instanceof Request ? input.url : input).includes("/app/installations/3/"),
+      ),
+    ).toBe(false);
+    expect(first.map((repo) => repo.fullName).toSorted()).toEqual([
+      "aranlucas/archived-project",
+      "aranlucas/fork-project",
+      "aranlucas/private-project",
+      "aranlucas/stale-project",
+      "sidequest-labs/service",
+      "sidequest-labs/worker",
+    ]);
+
+    const stored = await env.DB.prepare(
+      "SELECT full_name, installation_id, private, archived, fork FROM repositories ORDER BY full_name",
+    ).all<StoredRow>();
+
+    expect(stored.results).toEqual([
+      {
+        full_name: "aranlucas/archived-project",
+        installation_id: 1,
+        private: 0,
+        archived: 1,
+        fork: 0,
+      },
+      {
+        full_name: "aranlucas/fork-project",
+        installation_id: 1,
+        private: 0,
+        archived: 0,
+        fork: 1,
+      },
+      {
+        full_name: "aranlucas/private-project",
+        installation_id: 1,
+        private: 1,
+        archived: 0,
+        fork: 0,
+      },
+      {
+        full_name: "aranlucas/stale-project",
+        installation_id: 1,
+        private: 0,
+        archived: 0,
+        fork: 0,
+      },
+      {
+        full_name: "sidequest-labs/service",
+        installation_id: 2,
+        private: 0,
+        archived: 0,
+        fork: 0,
+      },
+      {
+        full_name: "sidequest-labs/worker",
+        installation_id: 2,
+        private: 0,
+        archived: 0,
+        fork: 0,
+      },
+    ]);
+
+    await env.DB.prepare(
+      "INSERT INTO results (repo_full_name, practice_id, state) VALUES (?, ?, ?)",
+    )
+      .bind("aranlucas/stale-project", "practice", "fail")
+      .run();
+
+    secondRun = true;
+
+    const expectIncompleteInventory = async (mode: PageMode, message: string) => {
+      pageMode = mode;
+
+      await expect(syncInventory(appEnv)).rejects.toThrow(message);
       expect(
-        fetchMock.mock.calls.some(([input]) =>
-          String(input instanceof Request ? input.url : input).includes("/app/installations/3/"),
-        ),
-      ).toBe(false);
-      expect(first.map((repo) => repo.fullName).toSorted()).toEqual([
-        "aranlucas/archived-project",
-        "aranlucas/fork-project",
-        "aranlucas/private-project",
-        "aranlucas/stale-project",
-        "sidequest-labs/service",
-        "sidequest-labs/worker",
-      ]);
-
-      const stored = await env.DB.prepare(
-        "SELECT full_name, installation_id, private, archived, fork FROM repositories ORDER BY full_name",
-      ).all<StoredRow>();
-
-      expect(stored.results).toEqual([
-        {
-          full_name: "aranlucas/archived-project",
-          installation_id: 1,
-          private: 0,
-          archived: 1,
-          fork: 0,
-        },
-        {
-          full_name: "aranlucas/fork-project",
-          installation_id: 1,
-          private: 0,
-          archived: 0,
-          fork: 1,
-        },
-        {
-          full_name: "aranlucas/private-project",
-          installation_id: 1,
-          private: 1,
-          archived: 0,
-          fork: 0,
-        },
-        {
-          full_name: "aranlucas/stale-project",
-          installation_id: 1,
-          private: 0,
-          archived: 0,
-          fork: 0,
-        },
-        {
-          full_name: "sidequest-labs/service",
-          installation_id: 2,
-          private: 0,
-          archived: 0,
-          fork: 0,
-        },
-        {
-          full_name: "sidequest-labs/worker",
-          installation_id: 2,
-          private: 0,
-          archived: 0,
-          fork: 0,
-        },
-      ]);
-
-      await env.DB.prepare(
-        "INSERT INTO results (repo_full_name, practice_id, state) VALUES (?, ?, ?)",
-      )
-        .bind("aranlucas/stale-project", "practice", "fail")
-        .run();
-
-      secondRun = true;
-
-      const expectIncompleteInventory = async (mode: PageMode, message: string) => {
-        pageMode = mode;
-
-        await expect(syncInventory(appEnv)).rejects.toThrow(message);
-        expect(
-          await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
-            .bind("aranlucas/stale-project")
-            .first(),
-        ).not.toBeNull();
-      };
-
-      await expectIncompleteInventory("insufficient", "count did not reconcile");
-      await expectIncompleteInventory("malformed", "total_count");
-
-      pageMode = "normal";
-      const second = await syncInventory(appEnv);
-      expect(second.some((repo) => repo.fullName === "aranlucas/stale-project")).toBe(false);
-      expect(await listRepositories(env.DB)).toHaveLength(5);
-      expect(
-        await env.DB.prepare("SELECT 1 FROM results WHERE repo_full_name = ?")
+        await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
           .bind("aranlucas/stale-project")
           .first(),
-      ).toBeNull();
+      ).not.toBeNull();
+    };
 
-      failingInstallation = 2;
-      await expect(syncInventory(appEnv)).rejects.toThrow("synthetic failure");
-      expect(
-        await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
-          .bind("sidequest-labs/service")
-          .first(),
-      ).not.toBeNull();
-      expect(
-        await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
-          .bind("aranlucas/updated-during-partial-sync")
-          .first(),
-      ).not.toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    await expectIncompleteInventory("insufficient", "count did not reconcile");
+    await expectIncompleteInventory("malformed", "total_count");
+
+    pageMode = "normal";
+    const second = await syncInventory(appEnv);
+    expect(second.some((repo) => repo.fullName === "aranlucas/stale-project")).toBe(false);
+    expect(await listRepositories(env.DB)).toHaveLength(5);
+    expect(
+      await env.DB.prepare("SELECT 1 FROM results WHERE repo_full_name = ?")
+        .bind("aranlucas/stale-project")
+        .first(),
+    ).toBeNull();
+
+    failingInstallation = 2;
+    await expect(syncInventory(appEnv)).rejects.toThrow("synthetic failure");
+    expect(
+      await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
+        .bind("sidequest-labs/service")
+        .first(),
+    ).not.toBeNull();
+    expect(
+      await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
+        .bind("aranlucas/updated-during-partial-sync")
+        .first(),
+    ).not.toBeNull();
   });
 
   it("syncs 101 repositories and removes one on the next complete listing", async () => {
@@ -290,27 +285,29 @@ describe("repository inventory", () => {
       (input: RequestInfo | URL, requestInit?: RequestInit): Promise<Response> => {
         const request = new Request(input, requestInit);
         const url = new URL(request.url);
-        const jsonResponse = (body: JsonValue) => {
-          const response = Response.json(body);
-          Object.defineProperty(response, "url", { value: url.toString() });
-          return response;
-        };
 
         if (request.method === "POST" && url.pathname === "/app/installations/1/access_tokens") {
           return Promise.resolve(
-            jsonResponse({ token: "installation-token-1", expires_at: "2030-01-01T00:00:00Z" }),
+            jsonResponse(url, {
+              token: "installation-token-1",
+              expires_at: "2030-01-01T00:00:00Z",
+            }),
           );
         }
 
         if (request.method === "GET" && url.pathname === "/app/installations") {
           return Promise.resolve(
-            jsonResponse([{ id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } }]),
+            jsonResponse(url, [
+              { id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } },
+            ]),
           );
         }
 
         if (request.method === "GET" && url.pathname === "/installation/repositories") {
           const repositories = secondRun ? allRepositories.slice(0, -1) : allRepositories;
-          return Promise.resolve(jsonResponse({ total_count: repositories.length, repositories }));
+          return Promise.resolve(
+            jsonResponse(url, { total_count: repositories.length, repositories }),
+          );
         }
 
         throw new Error(`Unexpected GitHub request: ${request.method} ${request.url}`);
@@ -319,27 +316,21 @@ describe("repository inventory", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    try {
-      // SAFETY: cloudflare:test provides every runtime binding used by syncInventory; its generated Env omits only the typed OAuth helper.
-      const appEnv = env as AppEnv;
-      await syncInventory(appEnv);
-      expect(
-        await env.DB.prepare("SELECT COUNT(*) AS count FROM repositories").first<CountRow>(),
-      ).toMatchObject({ count: 101 });
+    await syncInventory(appEnv);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS count FROM repositories").first<CountRow>(),
+    ).toMatchObject({ count: 101 });
 
-      secondRun = true;
-      await syncInventory(appEnv);
-      expect(
-        await env.DB.prepare("SELECT COUNT(*) AS count FROM repositories").first<CountRow>(),
-      ).toMatchObject({ count: 100 });
-      expect(
-        await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
-          .bind("large-installation/repo-100")
-          .first(),
-      ).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    secondRun = true;
+    await syncInventory(appEnv);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS count FROM repositories").first<CountRow>(),
+    ).toMatchObject({ count: 100 });
+    expect(
+      await env.DB.prepare("SELECT 1 FROM repositories WHERE full_name = ?")
+        .bind("large-installation/repo-100")
+        .first(),
+    ).toBeNull();
   });
 
   it("keeps a 2,000-repository sync within bounded statement and parameter counts", async () => {
@@ -380,27 +371,24 @@ describe("repository inventory", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL, requestInit?: RequestInit) => {
       const request = new Request(input, requestInit);
       const url = new URL(request.url);
-      const jsonResponse = (body: JsonValue) => {
-        const response = Response.json(body);
-        Object.defineProperty(response, "url", { value: url.toString() });
-        return response;
-      };
 
       requestedPaths.push(url.pathname);
 
       if (request.method === "POST" && url.pathname.endsWith("/access_tokens")) {
         return Promise.resolve(
-          jsonResponse({ token: "installation-token-1", expires_at: "2030-01-01T00:00:00Z" }),
+          jsonResponse(url, { token: "installation-token-1", expires_at: "2030-01-01T00:00:00Z" }),
         );
       }
 
       if (request.method === "GET" && url.pathname === "/app/installations") {
-        return Promise.resolve(jsonResponse(renamed));
+        return Promise.resolve(jsonResponse(url, renamed));
       }
 
       if (request.method === "GET" && url.pathname === "/installation/repositories") {
         const repositories = [repository("renamed-owner", "project")];
-        return Promise.resolve(jsonResponse({ total_count: repositories.length, repositories }));
+        return Promise.resolve(
+          jsonResponse(url, { total_count: repositories.length, repositories }),
+        );
       }
 
       throw new Error(`Unexpected GitHub request: ${request.method} ${request.url}`);
@@ -408,16 +396,10 @@ describe("repository inventory", () => {
 
     vi.stubGlobal("fetch", fetchMock);
 
-    try {
-      // SAFETY: cloudflare:test provides every runtime binding used by syncInventory; its generated Env omits only the typed OAuth helper.
-      const appEnv = env as AppEnv;
-      const synced = await syncInventory(appEnv);
+    const synced = await syncInventory(appEnv);
 
-      expect(synced.map((repo) => repo.fullName)).toEqual(["renamed-owner/project"]);
-      expect(requestedPaths.some((path) => path.startsWith("/app/installations/4/"))).toBe(false);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(synced.map((repo) => repo.fullName)).toEqual(["renamed-owner/project"]);
+    expect(requestedPaths.some((path) => path.startsWith("/app/installations/4/"))).toBe(false);
   });
 
   it("refuses a login allowlist before touching the stored inventory", async () => {
@@ -443,17 +425,12 @@ describe("repository inventory", () => {
     const fetchMock = vi.fn(() => Promise.reject(new Error("GitHub must not be called")));
     vi.stubGlobal("fetch", fetchMock);
 
-    try {
-      // SAFETY: cloudflare:test provides every runtime binding used by syncInventory; its generated Env omits only the typed OAuth helper.
-      const appEnv = { ...(env as AppEnv), ALLOWED_INSTALLATION_ACCOUNTS: "aranlucas" };
+    const loginAllowlistEnv = { ...appEnv, ALLOWED_INSTALLATION_ACCOUNTS: "aranlucas" };
 
-      await expect(syncInventory(appEnv)).rejects.toThrow("numeric GitHub account IDs");
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect((await listRepositories(env.DB)).map((repo) => repo.fullName)).toEqual([
-        "aranlucas/kept",
-      ]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    await expect(syncInventory(loginAllowlistEnv)).rejects.toThrow("numeric GitHub account IDs");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await listRepositories(env.DB)).map((repo) => repo.fullName)).toEqual([
+      "aranlucas/kept",
+    ]);
   });
 });

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parseCatalogSources, practiceSummary } from "../../practices/catalog-definition";
-import { runCheck } from "../../practices/checks";
+import { aggregate, runCheck } from "../../practices/checks";
 import type { CatalogPractice } from "../../practices/catalog-definition";
 import type { RepoSnapshot } from "../../practices/snapshot";
 import { applies } from "../../practices/applies";
@@ -18,7 +18,6 @@ import type {
   CheckResult,
   OverviewResponse,
   PracticeDetailResponse,
-  PracticeState,
   PracticeSummary,
   RepoDetailResponse,
   RepoSummary,
@@ -120,9 +119,7 @@ const PRACTICES = parseCatalogSources(sources).map((definition) =>
 );
 
 export function originalPracticeSeed(id: string): PracticeSeed | undefined {
-  const original = PRACTICES.find((seed) => seed.summary.id === id);
-
-  return original ? practiceSeed(original.definition) : undefined;
+  return PRACTICES.find((seed) => seed.summary.id === id);
 }
 
 const BROKEN: PracticeSummary = {
@@ -179,9 +176,7 @@ interface Evaluated {
   checks: CheckResult[];
 }
 
-type SeedCheck = Omit<CheckResult, "state" | "actual">;
-
-function actualFor(item: SeedCheck, state: CheckResult["state"]): string | null {
+function actualFor(item: CheckResult, state: CheckResult["state"]): string | null {
   const expected = item.expected;
 
   if (state === "pass") {
@@ -248,7 +243,6 @@ function evaluate(repo: RepoSummary, seed: PracticeSeed): Evaluated {
     return {
       ...item,
       state,
-      expected: item.expected,
       actual: actualFor(item, state),
       detail:
         failsHere && item.type === "workflow"
@@ -261,14 +255,7 @@ function evaluate(repo: RepoSummary, seed: PracticeSeed): Evaluated {
     };
   });
 
-  const failingCount = checks.filter((item) => item.state === "fail").length;
-  const unknownCount = checks.filter((item) => item.state === "unknown").length;
-  const state: PracticeState = failingCount ? "fail" : unknownCount ? "unknown" : "pass";
-
-  return {
-    cell: { state, checkedAt: CHECKED_AT, failing: failingCount, unknown: unknownCount },
-    checks,
-  };
+  return { cell: { ...aggregate(checks), checkedAt: CHECKED_AT }, checks };
 }
 
 function evaluateAll(): Map<string, Map<string, Evaluated>> {

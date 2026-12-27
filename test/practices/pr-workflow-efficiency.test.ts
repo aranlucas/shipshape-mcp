@@ -384,7 +384,6 @@ describe("PR workflow efficiency", () => {
   it.each<SnapshotOptions["files"]>([
     {},
     { [path]: { error: "HTTP 403" } },
-    { [path]: { error: "Read budget exceeded" } },
     { [path]: "jobs: [" },
     { [path]: "null" },
   ])("preserves unknown evidence %j", (files) => {

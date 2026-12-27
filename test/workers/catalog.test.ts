@@ -2,9 +2,11 @@ import { env } from "cloudflare:test";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppEnv } from "@/env";
+import { jsonResponse } from "@test/helpers/json";
+import { repositoryNamed } from "@test/helpers/snapshot";
 import { BUILT_IN_SOURCES } from "@test/helpers/no-built-in-sources";
 import { bundledBuiltIns } from "@/practices/built-in";
-import { readCatalogRow, writeCatalog } from "@/practices/store";
+import { readCatalogRow, upsertRepositories, writeCatalog } from "@/practices/store";
 import * as schema from "@/practices/schema";
 import {
   CatalogUnavailableError,
@@ -22,13 +24,12 @@ const sha = "c0ffee0000000000000000000000000000000000";
 
 const validYaml = `version: 1\nid: husky\ntitle: Husky\nsummary: Keep hooks\nkind: files\nchecks:\n  - type: file-exists\n    path: .husky/pre-commit\n`;
 
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-
-function response(url: URL, body: JsonValue, status = 200): Response {
-  const result = Response.json(body, { status });
-  Object.defineProperty(result, "url", { value: url.toString() });
-
-  return result;
+async function seedRepository(fullName: string) {
+  await upsertRepositories(
+    env.DB,
+    [{ ...repositoryNamed(fullName), pushedAt: null }],
+    new Date().toISOString(),
+  );
 }
 
 describe("practice catalog", () => {
@@ -40,24 +41,7 @@ describe("practice catalog", () => {
   });
 
   it("loads, sorts, parses, and persists practices while ignoring README", async () => {
-    await env.DB.prepare(
-      `INSERT INTO repositories
-       (full_name, owner, name, installation_id, private, archived, fork, language,
-        default_branch, pushed_at, html_url, synced_at)
-       VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        "aranlucas/practices",
-        "aranlucas",
-        "practices",
-        1,
-        "TypeScript",
-        "main",
-        null,
-        "https://github.com/aranlucas/practices",
-        new Date().toISOString(),
-      )
-      .run();
+    await seedRepository("aranlucas/practices");
 
     const blobs = {
       yml: validYaml,
@@ -72,21 +56,21 @@ describe("practice catalog", () => {
 
       if (request.method === "POST") {
         return Promise.resolve(
-          response(url, { token: "installation-token-1", expires_at: "2030-01-01T00:00:00Z" }),
+          jsonResponse(url, { token: "installation-token-1", expires_at: "2030-01-01T00:00:00Z" }),
         );
       }
 
       if (url.pathname === "/repos/aranlucas/practices") {
-        return Promise.resolve(response(url, { default_branch: "main" }));
+        return Promise.resolve(jsonResponse(url, { default_branch: "main" }));
       }
 
       if (url.pathname === "/repos/aranlucas/practices/commits/main") {
-        return Promise.resolve(response(url, { sha }));
+        return Promise.resolve(jsonResponse(url, { sha }));
       }
 
       if (url.pathname.endsWith(`/git/trees/${sha}`)) {
         return Promise.resolve(
-          response(url, {
+          jsonResponse(url, {
             truncated: false,
             tree: [
               { path: "README.md", mode: "100644", type: "blob", sha: "readme", size: 4 },
@@ -135,7 +119,7 @@ describe("practice catalog", () => {
               : blobs.broken;
 
       return Promise.resolve(
-        response(url, {
+        jsonResponse(url, {
           content: btoa(blobContent),
           encoding: "base64",
           size: blobContent.length,
@@ -152,11 +136,7 @@ describe("practice catalog", () => {
     expect(husky?.files["files/.husky/pre-commit"]).toBe("#!/bin/sh\n");
     expect(catalog.practices[0]?.parsed.ok).toBe(false);
     const broken = catalog.practices[0];
-    expect(broken).toBeDefined();
-
-    if (!broken) {
-      throw new Error("broken practice was not loaded");
-    }
+    assert(broken);
 
     expect(practiceSummary(broken)).toMatchObject({ valid: false });
 
@@ -228,29 +208,12 @@ describe("practice catalog", () => {
   });
 
   it("loads a custom mixed-case catalog from the case-matching inventory row", async () => {
-    await env.DB.prepare(
-      `INSERT INTO repositories
-       (full_name, owner, name, installation_id, private, archived, fork, language,
-        default_branch, pushed_at, html_url, synced_at)
-       VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        "acme/practicecatalog",
-        "acme",
-        "practicecatalog",
-        1,
-        "TypeScript",
-        "main",
-        null,
-        "https://github.com/acme/practicecatalog",
-        new Date().toISOString(),
-      )
-      .run();
+    await seedRepository("acme/practicecatalog");
 
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       const url = new URL(request.url);
-      const result = response(url, {
+      const result = jsonResponse(url, {
         token: "installation-token-1",
         expires_at: "2030-01-01T00:00:00Z",
       });
@@ -260,15 +223,15 @@ describe("practice catalog", () => {
       }
 
       if (url.pathname === "/repos/acme/practicecatalog") {
-        return Promise.resolve(response(url, { default_branch: "main" }));
+        return Promise.resolve(jsonResponse(url, { default_branch: "main" }));
       }
 
       if (url.pathname === "/repos/acme/practicecatalog/commits/main") {
-        return Promise.resolve(response(url, { sha }));
+        return Promise.resolve(jsonResponse(url, { sha }));
       }
 
       if (url.pathname.endsWith(`/git/trees/${sha}`)) {
-        return Promise.resolve(response(url, { truncated: false, tree: [] }));
+        return Promise.resolve(jsonResponse(url, { truncated: false, tree: [] }));
       }
 
       throw new Error(`Unexpected GitHub request: ${request.method} ${request.url}`);

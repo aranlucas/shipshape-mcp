@@ -6,7 +6,7 @@ export interface Draft {
   files: Array<{ path: string; content: string }>;
 }
 
-type Tab = { kind: "yaml" } | { kind: "instructions" } | { kind: "file"; index: number };
+type Tab = { kind: "yaml" } | { kind: "instructions" } | { kind: "file"; path: string };
 
 interface PracticeFilesProps {
   draft: Draft;
@@ -14,23 +14,30 @@ interface PracticeFilesProps {
 }
 
 export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
-  const [tab, setTab] = useState<Tab>({ kind: "yaml" });
+  const [selected, setTab] = useState<Tab>({ kind: "yaml" });
   const [newPath, setNewPath] = useState("");
   const releaseTab = useRef(false);
+
+  const fileIndex =
+    selected.kind === "file" ? draft.files.findIndex((file) => file.path === selected.path) : -1;
+
+  // Discarding or resetting can remove the selected file; fall back to practice.yml.
+  const tab: Tab = selected.kind === "file" && fileIndex < 0 ? { kind: "yaml" } : selected;
+  const newFilePath = newPath.trim().replace(/^\/+/u, "");
 
   const tabValue =
     tab.kind === "yaml"
       ? draft.yaml
       : tab.kind === "instructions"
         ? draft.instructions
-        : (draft.files[tab.index]?.content ?? "");
+        : (draft.files[fileIndex]?.content ?? "");
 
   const tabName =
     tab.kind === "yaml"
       ? "practice.yml"
       : tab.kind === "instructions"
         ? "instructions.md"
-        : `files/${draft.files[tab.index]?.path ?? ""}`;
+        : `files/${draft.files[fileIndex]?.path ?? ""}`;
 
   function handleEditorKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     const leaveEditor = releaseTab.current;
@@ -60,7 +67,7 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
       return {
         ...previous,
         files: previous.files.map((file, index) =>
-          index === tab.index ? { ...file, content: value } : file,
+          index === fileIndex ? { ...file, content: value } : file,
         ),
       };
     });
@@ -90,8 +97,8 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
             key={file.path}
             type="button"
             role="tab"
-            aria-selected={tab.kind === "file" && tab.index === index}
-            onClick={() => setTab({ kind: "file", index })}
+            aria-selected={index === fileIndex}
+            onClick={() => setTab({ kind: "file", path: file.path })}
           >
             {file.path}
           </button>
@@ -132,7 +139,7 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
             onClick={() => {
               setDraft((previous) => ({
                 ...previous,
-                files: previous.files.filter((_, index) => index !== tab.index),
+                files: previous.files.filter((_, index) => index !== fileIndex),
               }));
               setTab({ kind: "yaml" });
             }}
@@ -158,14 +165,13 @@ export function PracticeFiles({ draft, setDraft }: PracticeFilesProps) {
           <button
             type="button"
             className="button button-small"
-            disabled={!newPath.trim() || draft.files.some((file) => file.path === newPath.trim())}
+            disabled={!newFilePath || draft.files.some((file) => file.path === newFilePath)}
             onClick={() => {
-              const path = newPath.trim().replace(/^\/+/u, "");
               setDraft((previous) => ({
                 ...previous,
-                files: [...previous.files, { path, content: "" }],
+                files: [...previous.files, { path: newFilePath, content: "" }],
               }));
-              setTab({ kind: "file", index: draft.files.length });
+              setTab({ kind: "file", path: newFilePath });
               setNewPath("");
             }}
           >

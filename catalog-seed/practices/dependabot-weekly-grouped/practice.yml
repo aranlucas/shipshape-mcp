@@ -8,21 +8,10 @@ appliesTo:
   hasFiles: [package.json]
 checks:
   - type: dependabot-grouped
+    schedule:
+      interval: weekly
+      day: thursday
+      time: "06:00"
+      timezone: America/Los_Angeles
   - type: file-exists
     path: .github/dependabot.yml
-  - type: yaml-path
-    file: .github/dependabot.yml
-    path: multi-ecosystem-groups.weekly-dependencies.schedule.interval
-    equals: weekly
-  - type: yaml-path
-    file: .github/dependabot.yml
-    path: multi-ecosystem-groups.weekly-dependencies.schedule.day
-    equals: thursday
-  - type: yaml-path
-    file: .github/dependabot.yml
-    path: multi-ecosystem-groups.weekly-dependencies.schedule.time
-    equals: "06:00"
-  - type: yaml-path
-    file: .github/dependabot.yml
-    path: multi-ecosystem-groups.weekly-dependencies.schedule.timezone
-    equals: America/Los_Angeles

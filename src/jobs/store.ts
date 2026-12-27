@@ -19,6 +19,9 @@ export interface EvaluationJob {
   dispatched_at: number | null;
 }
 
+/** The only repository fields a run persists. */
+export type RunTarget = Pick<StoredRepository, "fullName" | "installationId">;
+
 export interface RunOptions {
   id?: string;
   /** Claim and fan-out commit together; a failed Queue send cannot lose this work. */
@@ -28,7 +31,7 @@ export interface RunOptions {
 /** Jobs double as an outbox. A duplicate run never advances the repository generation. */
 export async function createRun(
   db: D1Database,
-  repos: StoredRepository[],
+  repos: RunTarget[],
   reason: EvaluationMessage["reason"],
   options: RunOptions = {},
 ): Promise<number> {

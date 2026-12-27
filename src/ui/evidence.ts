@@ -18,8 +18,10 @@ export function evidenceLink(
   }
 
   const base = `https://github.com/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}`;
+
   // A missing file cannot be opened. Show the inspected tree instead.
-  const missing = check.type === "file-exists" && check.actual === "false";
+  const missing =
+    check.pathMissing === true || (check.type === "file-exists" && check.actual === "false");
 
   return missing
     ? `${base}/tree/${sha}`

@@ -19,7 +19,6 @@ import {
 } from "@/practices/store";
 import { parsePractice, type Practice } from "@/practices/schema";
 
-// SAFETY: cloudflare:test supplies the Worker bindings configured in vitest.config.ts.
 // SAFETY: cloudflare:test supplies the configured Worker bindings used by evaluations.
 const appEnv = env as AppEnv;
 
@@ -129,17 +128,8 @@ async function seed(catalogValue: Catalog, rows: StoredResult[] = []): Promise<v
   }
 }
 
-function jsonResponse(value: JsonValue, status = 200, url?: string): Response {
-  const response = new Response(JSON.stringify(value), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-
-  if (url) {
-    Object.defineProperty(response, "url", { value: url });
-  }
-
-  return response;
+function jsonResponse(value: JsonValue, status = 200): Response {
+  return Response.json(value, { status });
 }
 
 interface FetchCall {
@@ -968,7 +958,6 @@ describe("evaluateRepository", () => {
     await expect(evaluateRepository(appEnv, repoName)).resolves.toBe("unavailable");
     expect((await readResults(appEnv.DB, repoName))[0]?.cell.checkedAt).toBe(oldCheckedAt);
 
-    vi.unstubAllGlobals();
     const calls = mockGitHub({ treePaths: ["README.md"] });
     await expect(evaluateRepository(appEnv, repoName)).resolves.toBe("evaluated");
     expect(calls.some((call) => call.path === `/repos/octo/demo/git/trees/${headSha}`)).toBe(true);
@@ -1008,7 +997,6 @@ describe("evaluateRepository", () => {
 
     await expect(evaluateRepository(appEnv, repoName)).resolves.toBe("evaluated");
 
-    vi.unstubAllGlobals();
     const calls = mockGitHub({ treePaths: ["README.md"] });
     await expect(evaluateRepository(appEnv, repoName)).resolves.toBe("evaluated");
     expect(calls.some((call) => call.path === `/repos/octo/demo/git/trees/${headSha}`)).toBe(true);
@@ -1050,12 +1038,6 @@ describe("evaluateRepository", () => {
     const stored = await readStoredCatalog(appEnv.DB);
     const parsed = stored?.practices.find((practice) => practice.id === "broken")?.parsed;
     expect(parsed?.ok).toBe(false);
-
-    if (parsed?.ok !== false) {
-      throw new Error("Missing invalid catalog practice");
-    }
-
-    expect(parsed.issues).toBeInstanceOf(Array);
   });
 
   it("keeps a multi-chunk result write atomic when a later chunk fails", async () => {

@@ -1,7 +1,6 @@
-import { STATE_WORDS, type CellState } from "../format";
+import { STATE_WORDS } from "../format";
+import { ORDER } from "./distribution";
 import { StateMark } from "./state-mark";
-
-const ORDER: CellState[] = ["fail", "accepted", "unknown", "pass", "not_applicable", "pending"];
 
 export function Legend() {
   return (

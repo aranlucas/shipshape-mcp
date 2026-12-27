@@ -1,11 +1,9 @@
 import { hasMutableInputs } from "./check-evidence";
-import { z } from "zod";
 
 import type { AppEnv } from "../env";
 import type { JobLease, EvaluationGuard } from "../jobs/guard";
-import type { CheckResult } from "../api/contract";
 import { installationClient } from "../github/app";
-import { githubErrorStatus, octokitGet, type GitHubOctokit } from "../github/client";
+import { githubErrorStatus, type GitHubOctokit } from "../github/client";
 import { GitHubSnapshotCache } from "../github/snapshot-cache";
 import { rateLimitDelay } from "../github/rate-limit";
 import { loadCatalog, readStoredCatalog, type CatalogPractice } from "./catalog";
@@ -18,12 +16,10 @@ import {
   markUnknown,
   readResults,
   type StoredResult,
-  type StoredRepository,
+  unknownCheck,
   writeResults,
 } from "./store";
-import { takeSnapshot, type PreloadedHead } from "./snapshot";
-
-type HeadRepository = Pick<StoredRepository, "owner" | "name" | "defaultBranch">;
+import { readHead, takeSnapshot } from "./snapshot";
 
 interface EvaluationOptions {
   force?: boolean;
@@ -37,62 +33,8 @@ export class EvaluationCooldown {
 
 type EvaluationOutcome = "evaluated" | "skipped" | "unavailable" | "retry" | EvaluationCooldown;
 
-const SHA = z.string().regex(/^[a-f0-9]{40}$/u);
-
 function isTransientGitHubError(status: number | undefined): boolean {
   return status !== undefined && status >= 500 && status < 600;
-}
-
-function headError(status: number | undefined): string {
-  return status === 409 ? "Repository has no commits" : "Repository head could not be read.";
-}
-
-async function readHead(client: GitHubOctokit, repo: HeadRepository): Promise<PreloadedHead> {
-  try {
-    const response = await octokitGet(
-      client,
-      "GET /repos/{owner}/{repo}/commits/{ref}",
-      { owner: repo.owner, repo: repo.name, ref: repo.defaultBranch },
-      z.object({ sha: SHA }),
-    );
-
-    return { sha: response.data.sha };
-  } catch (error) {
-    return { sha: null, error: headError(githubErrorStatus(error)) };
-  }
-}
-
-function availabilityCheck(detail: string): CheckResult {
-  return {
-    type: "evaluation",
-    label: "Evaluation availability",
-    state: "unknown",
-    path: null,
-    expected: null,
-    actual: null,
-    detail,
-  };
-}
-
-function invalidResult(
-  repo: string,
-  practice: CatalogPractice,
-  headSha: string | null,
-  catalogSha: string,
-): StoredResult {
-  return {
-    repo,
-    practiceId: practice.id,
-    cell: {
-      state: "unknown",
-      checkedAt: new Date().toISOString(),
-      failing: 0,
-      unknown: 1,
-    },
-    checks: [],
-    headSha,
-    catalogSha,
-  };
 }
 
 function evaluatePractice(
@@ -104,7 +46,14 @@ function evaluatePractice(
   const checkedAt = new Date().toISOString();
 
   if (!practice.parsed.ok) {
-    return invalidResult(repo, practice, snapshot.headSha, catalogSha);
+    return {
+      repo,
+      practiceId: practice.id,
+      cell: { state: "unknown", checkedAt, failing: 0, unknown: 1 },
+      checks: [],
+      headSha: snapshot.headSha,
+      catalogSha,
+    };
   }
 
   const applicability = applies(practice.parsed.practice, snapshot.repo, snapshot);
@@ -125,7 +74,7 @@ function evaluatePractice(
       repo,
       practiceId: practice.id,
       cell: { state: "unknown", checkedAt, failing: 0, unknown: 1 },
-      checks: [availabilityCheck("Repository applicability could not be determined.")],
+      checks: [unknownCheck("Repository applicability could not be determined.")],
       headSha: snapshot.headSha,
       catalogSha,
     };

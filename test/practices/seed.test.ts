@@ -4,33 +4,14 @@ import { describe, expect, it } from "vitest";
 import { aggregate, runCheck } from "@/practices/checks";
 import { GitHubBranchProtectionSchema } from "@/github/schemas";
 import { protectionState } from "@/practices/protection";
-import { parsePractice, type Practice } from "@/practices/schema";
+import { bundledBuiltIns } from "@/practices/built-in";
+import type { Practice } from "@/practices/schema";
 import type { RepoSnapshot } from "@/practices/snapshot";
-import { makeSnapshot, type SnapshotOptions } from "@test/helpers/snapshot";
+import { makeSnapshot, snapshotRepository, type SnapshotOptions } from "@test/helpers/snapshot";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 
 const seedRoot = join(repositoryRoot, "catalog-seed", "practices");
-
-const expectedPracticeIds = [
-  "portless-local-dev",
-  "cloudflare-cf-cli",
-  "preferred-package-manager",
-  "pnpm-setup",
-  "vitest-test-script",
-  "required-package-scripts",
-  "pr-workflow-efficiency",
-  "oxforge-lint-format",
-  "husky-lint-staged",
-  "dependabot-weekly-grouped",
-  "dependabot-automerge",
-  "single-ci-workflow",
-  "pinned-actions",
-  "squash-only-merges",
-  "always-suggest-updating-pull-request-branches",
-  "allow-auto-merge",
-  "secret-scanning",
-] as const;
 
 const fileWorkflowPracticeIds = new Set<string>([
   "portless-local-dev",
@@ -47,6 +28,14 @@ const fileWorkflowPracticeIds = new Set<string>([
   "single-ci-workflow",
   "pinned-actions",
 ]);
+
+const expectedPracticeIds = [
+  ...fileWorkflowPracticeIds,
+  "squash-only-merges",
+  "always-suggest-updating-pull-request-branches",
+  "allow-auto-merge",
+  "secret-scanning",
+];
 
 interface SeedPractice {
   folder: string;
@@ -80,68 +69,81 @@ function filesOnDisk(directory: string): Map<string, string> {
 }
 
 function seedPractices(): SeedPractice[] {
-  if (!statSync(seedRoot, { throwIfNoEntry: false })?.isDirectory()) {
-    return [];
-  }
-
-  return readdirSync(seedRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((folder) => {
-      const folderPath = join(seedRoot, folder.name);
-
-      const parsed = parsePractice(
-        readFileSync(join(folderPath, "practice.yml"), "utf8"),
-        folder.name,
+  return bundledBuiltIns().practices.map(({ folder, parsed, files }) => {
+    if (!parsed.ok) {
+      throw new Error(
+        `${folder}/practice.yml is invalid: ${parsed.issues.map((issue) => `${issue.path}: ${issue.message}`).join(", ")}`,
       );
+    }
 
-      if (!parsed.ok) {
-        throw new Error(
-          `${folder.name}/practice.yml is invalid: ${parsed.issues.map((issue) => `${issue.path}: ${issue.message}`).join(", ")}`,
-        );
-      }
-
-      return {
-        folder: folder.name,
-        parsed: parsed.practice,
-        files: Object.fromEntries(
-          statSync(join(folderPath, "files"), { throwIfNoEntry: false })?.isDirectory()
-            ? [...filesOnDisk(join(folderPath, "files"))].map(([path, content]) => [
-                `files/${path}`,
-                content,
-              ])
-            : [],
-        ),
-      };
-    });
+    return { folder, parsed: parsed.practice, files };
+  });
 }
 
 function repositorySnapshot(): RepoSnapshot {
   const files = filesOnDisk(repositoryRoot);
 
   return {
-    repo: {
-      fullName: "aranlucas/shipshape-mcp",
-      owner: "aranlucas",
-      name: "shipshape-mcp",
-      installationId: 1,
-      private: false,
-      archived: false,
-      fork: false,
-      language: "TypeScript",
-      defaultBranch: "main",
-      pushedAt: null,
-      url: "https://github.com/aranlucas/shipshape-mcp",
-    },
-    headSha: "a".repeat(40),
-    tree: { paths: new Set(files.keys()), truncated: false },
-    treeError: null,
+    ...makeSnapshot({
+      repo: {
+        ...snapshotRepository,
+        fullName: "aranlucas/shipshape-mcp",
+        owner: "aranlucas",
+        name: "shipshape-mcp",
+        installationId: 1,
+        pushedAt: null,
+        url: "https://github.com/aranlucas/shipshape-mcp",
+      },
+      paths: files.keys(),
+    }),
     files,
-    settings: null,
-    protection: new Map(),
   };
 }
 
+function dependabotConfig(name: string, schedule: Record<string, string>) {
+  return JSON.stringify({
+    version: 2,
+    "multi-ecosystem-groups": { [name]: { "open-pull-requests-limit": 1, schedule } },
+    updates: ["npm", "github-actions"].map((ecosystem) => ({
+      "package-ecosystem": ecosystem,
+      directory: "/",
+      "multi-ecosystem-group": name,
+      patterns: ["*"],
+    })),
+  });
+}
+
 describe("seed practice catalog", () => {
+  it("binds the Dependabot schedule to the group the updates select", () => {
+    const seed = seedPractices().find(
+      (practice) => practice.parsed.id === "dependabot-weekly-grouped",
+    );
+
+    if (!seed) {
+      throw new Error("Dependabot practice is missing");
+    }
+
+    const weekly = {
+      interval: "weekly",
+      day: "thursday",
+      time: "06:00",
+      timezone: "America/Los_Angeles",
+    };
+
+    const evaluate = (content: string) => {
+      const files = { "package.json": "{}", ".github/dependabot.yml": content };
+      const snapshot = makeSnapshot({ paths: Object.keys(files), files });
+
+      return aggregate(seed.parsed.checks.map((check) => runCheck(check, snapshot, seed.files)))
+        .state;
+    };
+
+    expect(evaluate(dependabotConfig("weekly-dependencies", weekly))).toBe("pass");
+    // The group name is free; the schedule is read from whichever group is selected.
+    expect(evaluate(dependabotConfig("renamed", weekly))).toBe("pass");
+    expect(evaluate(dependabotConfig("weekly-dependencies", { interval: "daily" }))).toBe("fail");
+  });
+
   it.each([
     ["bun", "./tooling/github/setup"],
     ["pnpm", "pnpm/setup@v3"],

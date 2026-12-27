@@ -43,7 +43,7 @@ export default defineConfig({
                 OWNER_SUB: "auth-user-1",
                 CATALOG_REPO: "aranlucas/practices",
                 ALLOWED_INSTALLATION_ACCOUNTS: "6351530,343125132",
-                TEST_MIGRATIONS: JSON.stringify(testMigrations),
+                TEST_MIGRATIONS: testMigrations,
               },
             },
           }),

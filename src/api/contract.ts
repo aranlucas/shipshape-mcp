@@ -79,6 +79,8 @@ export interface CheckResult {
   expected: string | null;
   actual: string | null;
   detail: string | null;
+  /** Present and true when `path` was not in the evaluated tree. */
+  pathMissing?: true;
 }
 
 export interface DisabledPractice {
@@ -178,6 +180,8 @@ export interface PrioritiesResponse {
 // POST /app/api/refresh  body: { repo?: "owner/name" } → 202 { queued: number }
 
 export interface SavePracticeRequest {
+  /** Only the new-practice form sets this. Edits may override built-ins. */
+  createOnly?: true;
   yaml: string;
   instructions?: string | null;
   files?: Array<{ path: string; content: string }>;
