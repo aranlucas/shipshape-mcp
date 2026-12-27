@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ConfigObjectSchema, type ConfigValue } from "./config-value";
 import { readConfigFile } from "./repository-files";
 import { isPackageManifestPath } from "./repository-paths";
-import type { CheckOutcome } from "./checks/result";
+import { firstNonPassing, type CheckOutcome } from "./checks/result";
 import type { RepoSnapshot } from "./snapshot";
 
 const REQUIRED_SCRIPTS = ["lint", "format", "build"] as const;
@@ -65,16 +65,10 @@ export function inspectRequiredPackageScripts(snapshot: RepoSnapshot): CheckOutc
   const paths = [...snapshot.tree.paths].filter(isPackageManifestPath).toSorted();
 
   const inspections = paths.map((path) => inspectManifest(snapshot, path));
-  const failure = inspections.find((inspection) => inspection.state === "fail");
+  const nonPassing = firstNonPassing(inspections);
 
-  if (failure) {
-    return failure;
-  }
-
-  const unknown = inspections.find((inspection) => inspection.state === "unknown");
-
-  if (unknown) {
-    return unknown;
+  if (nonPassing) {
+    return nonPassing;
   }
 
   return snapshot.tree.truncated

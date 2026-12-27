@@ -13,13 +13,6 @@ const BOOLEAN_PROTECTION_KEYS = [
   "dismissStaleReviews",
 ] as const;
 
-/** Branch-protection identifiers accepted by practice checks. */
-export const BRANCH_PROTECTION_KEYS = [
-  ...BOOLEAN_PROTECTION_KEYS,
-  "requiredApprovingReviews",
-  "requiredStatusChecks",
-] as const;
-
 export const RepoPath = z
   .string()
   .min(1)
@@ -46,33 +39,24 @@ function pathPredicate(
     : { kind: "equals", value: equals };
 }
 
-const JsonPathCheck = z
-  .strictObject({
-    type: z.literal("json-path"),
-    file: RepoPath,
-    path: z.string().min(1).max(200),
-    equals: Scalar.optional(),
-    exists: z.boolean().optional(),
-  })
-  .superRefine((value, context) => {
-    if ((value.equals === undefined) === (value.exists === undefined)) {
-      context.addIssue({ code: "custom", message: "Provide exactly one of equals or exists" });
-    }
-  });
+const pathCheck = <T extends "json-path" | "yaml-path">(type: T) =>
+  z
+    .strictObject({
+      type: z.literal(type),
+      file: RepoPath,
+      path: z.string().min(1).max(200),
+      equals: Scalar.optional(),
+      exists: z.boolean().optional(),
+    })
+    .superRefine((value, context) => {
+      if ((value.equals === undefined) === (value.exists === undefined)) {
+        context.addIssue({ code: "custom", message: "Provide exactly one of equals or exists" });
+      }
+    });
 
-const YamlPathCheck = z
-  .strictObject({
-    type: z.literal("yaml-path"),
-    file: RepoPath,
-    path: z.string().min(1).max(200),
-    equals: Scalar.optional(),
-    exists: z.boolean().optional(),
-  })
-  .superRefine((value, context) => {
-    if ((value.equals === undefined) === (value.exists === undefined)) {
-      context.addIssue({ code: "custom", message: "Provide exactly one of equals or exists" });
-    }
-  });
+const JsonPathCheck = pathCheck("json-path");
+
+const YamlPathCheck = pathCheck("yaml-path");
 
 const BranchProtectionCheck = z.discriminatedUnion("key", [
   z.strictObject({
@@ -122,6 +106,14 @@ const CheckDefinitionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("dependabot-grouped"),
     path: RepoPath.default(".github/dependabot.yml"),
+    schedule: z
+      .strictObject({
+        interval: z.string().optional(),
+        day: z.string().optional(),
+        time: z.string().optional(),
+        timezone: z.string().optional(),
+      })
+      .optional(),
   }),
   z.strictObject({
     type: z.literal("file-exists"),
@@ -215,13 +207,15 @@ const AppliesToSchema = z.strictObject({
   forks: z.boolean().default(false),
 });
 
+export const PracticeIdSchema = z
+  .string()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
+  .max(64);
+
 const PracticeSchema = z
   .strictObject({
     version: z.literal(1),
-    id: z
-      .string()
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
-      .max(64),
+    id: PracticeIdSchema,
     title: z.string().min(1).max(80),
     summary: z.string().min(1).max(200),
     kind: z.enum(["files", "settings"]),

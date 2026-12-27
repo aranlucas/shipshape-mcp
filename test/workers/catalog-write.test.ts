@@ -1,36 +1,28 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AppEnv } from "@/env";
 import {
   assertCatalogWrite,
   CatalogWriteRefusedError,
   commitCatalogChange,
 } from "@/github/catalog-write";
 import { upsertRepositories } from "@/practices/store";
-import type { JsonValue } from "@test/helpers/json";
+import { jsonResponse } from "@test/helpers/json";
 import {
+  CATALOG_BASE_SHA as baseSha,
+  CATALOG_BASE_TREE_SHA as baseTreeSha,
+  CATALOG_NEXT_COMMIT_SHA as nextCommitSha,
+  CATALOG_NEXT_TREE_SHA as nextTreeSha,
+  catalogGitDataResponse,
+  commitMessage,
   GitDataRequestBodySchema,
   gitTreeEntries,
+  huskyBaseTree,
+  treeEntries,
   type RecordedGitRequest,
 } from "@test/helpers/git-data";
 
 const catalogRepo = "aranlucas/practices";
-
-const baseSha = "b".repeat(40);
-
-const baseTreeSha = "t".repeat(40);
-
-const nextTreeSha = "n".repeat(40);
-
-const nextCommitSha = "c".repeat(40);
-
-function jsonResponse(url: URL, body: JsonValue, status = 200): Response {
-  const response = Response.json(body, { status });
-  Object.defineProperty(response, "url", { value: url.toString() });
-
-  return response;
-}
 
 function repository() {
   return {
@@ -48,10 +40,6 @@ function repository() {
   };
 }
 
-function testEnv(): AppEnv {
-  return env;
-}
-
 beforeEach(async () => {
   await upsertRepositories(env.DB, [repository()], new Date().toISOString());
   await env.OAUTH_KV.delete("app:installation-token:1:read");
@@ -61,6 +49,36 @@ interface GitDataOptions {
   includeNested?: boolean;
   includeDisabled?: boolean;
   truncated?: boolean;
+}
+
+function baseTree(options: GitDataOptions) {
+  return {
+    truncated: options.truncated ?? false,
+    tree: [
+      ...huskyBaseTree.tree,
+      ...(options.includeDisabled
+        ? [{ path: "practices/husky/disabled", mode: "100644", type: "blob", sha: "old-marker" }]
+        : []),
+      ...(options.includeNested
+        ? [
+            { path: "practices/husky/files", mode: "040000", type: "tree", sha: "old-files-tree" },
+            {
+              path: "practices/husky/files/nested",
+              mode: "040000",
+              type: "tree",
+              sha: "old-nested-tree",
+            },
+            {
+              path: "practices/husky/files/nested/old-file",
+              mode: "100644",
+              type: "blob",
+              sha: "old-nested-file",
+            },
+          ]
+        : []),
+      { path: "practices/other/practice.yml", mode: "100644", type: "blob", sha: "other-yaml" },
+    ],
+  };
 }
 
 function gitDataFetch(options: GitDataOptions = {}) {
@@ -76,102 +94,13 @@ function gitDataFetch(options: GitDataOptions = {}) {
 
     requests.push({ method: request.method, path, body });
 
-    if (request.method === "POST" && path === "/app/installations/1/access_tokens") {
-      return jsonResponse(url, { token: "installation-token", expires_at: "2030-01-01T00:00:00Z" });
+    const shared = catalogGitDataResponse(request.method, url, baseTree(options));
+
+    if (shared) {
+      return shared;
     }
 
-    if (request.method === "GET" && path === "/repos/aranlucas/practices") {
-      return jsonResponse(url, { default_branch: "main" });
-    }
-
-    if (request.method === "GET" && path === "/repos/aranlucas/practices/git/ref/heads/main") {
-      return jsonResponse(url, { object: { sha: baseSha, type: "commit" } });
-    }
-
-    if (request.method === "GET" && path === `/repos/aranlucas/practices/git/commits/${baseSha}`) {
-      return jsonResponse(url, { tree: { sha: baseTreeSha } });
-    }
-
-    if (
-      request.method === "GET" &&
-      path === `/repos/aranlucas/practices/git/trees/${baseTreeSha}`
-    ) {
-      return jsonResponse(url, {
-        truncated: options.truncated ?? false,
-        tree: [
-          { path: "practices/husky/practice.yml", mode: "100644", type: "blob", sha: "old-yaml" },
-          {
-            path: "practices/husky/instructions.md",
-            mode: "100644",
-            type: "blob",
-            sha: "old-instructions",
-          },
-          {
-            path: "practices/husky/files/pre-commit",
-            mode: "100755",
-            type: "blob",
-            sha: "old-file",
-          },
-          ...(options.includeDisabled
-            ? [
-                {
-                  path: "practices/husky/disabled",
-                  mode: "100644",
-                  type: "blob",
-                  sha: "old-marker",
-                },
-              ]
-            : []),
-          ...(options.includeNested
-            ? [
-                {
-                  path: "practices/husky/files",
-                  mode: "040000",
-                  type: "tree",
-                  sha: "old-files-tree",
-                },
-                {
-                  path: "practices/husky/files/nested",
-                  mode: "040000",
-                  type: "tree",
-                  sha: "old-nested-tree",
-                },
-                {
-                  path: "practices/husky/files/nested/old-file",
-                  mode: "100644",
-                  type: "blob",
-                  sha: "old-nested-file",
-                },
-              ]
-            : []),
-          {
-            path: "practices/other/practice.yml",
-            mode: "100644",
-            type: "blob",
-            sha: "other-yaml",
-          },
-        ],
-      });
-    }
-
-    // The historical pre-fix writer in the CI regression check posts individual blobs.
-    if (request.method === "POST" && path === "/repos/aranlucas/practices/git/blobs") {
-      return jsonResponse(url, { sha: `blob-${requests.length}` });
-    }
-
-    if (request.method === "POST" && path === "/repos/aranlucas/practices/git/trees") {
-      return jsonResponse(url, { sha: nextTreeSha });
-    }
-
-    if (request.method === "POST" && path === "/repos/aranlucas/practices/git/commits") {
-      return jsonResponse(url, { sha: nextCommitSha });
-    }
-
-    if (request.method === "PATCH" && path === "/repos/aranlucas/practices/git/refs/heads/main") {
-      return jsonResponse(url, { object: { sha: nextCommitSha } });
-    }
-
-    return jsonResponse(url, { message: `Unexpected ${request.method} ${path}` }, 404);
+    return jsonResponse(url, { message: `Unexpected ${request.method} ${path}` }, { status: 404 });
   });
 
   return { fetchMock, requests };
@@ -198,10 +127,9 @@ describe("catalog write allowlist and Git Data commits", () => {
   });
 
   it.each([
-    ["aranlucas/shipshape-mcp", "aranlucas", "shipshape-mcp"],
-    ["sidequest-labs/practices", "sidequest-labs", "practices"],
-  ])("refuses writes outside the configured catalog (%s)", (candidate, owner, repo) => {
-    expect(candidate).not.toBe(catalogRepo);
+    ["aranlucas", "shipshape-mcp"],
+    ["sidequest-labs", "practices"],
+  ])("refuses writes outside the configured catalog (%s/%s)", (owner, repo) => {
     expect(() => assertCatalogWrite({ CATALOG_REPO: catalogRepo }, owner, repo)).toThrow(
       CatalogWriteRefusedError,
     );
@@ -216,7 +144,7 @@ describe("catalog write allowlist and Git Data commits", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      commitCatalogChange(testEnv(), { practiceId: "husky", yaml: "id: husky\n" }),
+      commitCatalogChange(env, { practiceId: "husky", yaml: "id: husky\n" }),
     ).rejects.toBeInstanceOf(CatalogWriteRefusedError);
     expect(requests).toEqual([]);
   });
@@ -225,28 +153,23 @@ describe("catalog write allowlist and Git Data commits", () => {
     const { fetchMock, requests } = gitDataFetch();
     vi.stubGlobal("fetch", fetchMock);
 
-    await commitCatalogChange(testEnv(), {
+    await commitCatalogChange(env, {
       practiceId: "new-practice",
       yaml: "id: new-practice\n",
       instructions: null,
     });
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    const entries = gitTreeEntries(tree);
+    const entries = treeEntries(requests);
 
     expect(entries.map((entry) => entry.path)).toEqual(["practices/new-practice/practice.yml"]);
     expect(entries[0]?.content).toBe("id: new-practice\n");
   });
 
   it("commits an update through Git Data in order and never forces the ref", async () => {
-    const appEnv = testEnv();
     const { fetchMock, requests } = gitDataFetch();
     vi.stubGlobal("fetch", fetchMock);
 
-    const sha = await commitCatalogChange(appEnv, {
+    const sha = await commitCatalogChange(env, {
       practiceId: "husky",
       yaml: "version: 1\nid: husky\n",
       instructions: "Use the hook.",
@@ -315,17 +238,12 @@ describe("catalog write allowlist and Git Data commits", () => {
   }, 15_000);
 
   it("deletes every existing path in only the practice folder", async () => {
-    const appEnv = testEnv();
     const { fetchMock, requests } = gitDataFetch({ includeNested: true });
     vi.stubGlobal("fetch", fetchMock);
 
-    await commitCatalogChange(appEnv, { practiceId: "husky", delete: true });
+    await commitCatalogChange(env, { practiceId: "husky", delete: true });
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    const entries = gitTreeEntries(tree);
+    const entries = treeEntries(requests);
 
     expect(entries.map(({ path, sha }) => ({ path, sha }))).toEqual([
       { path: "practices/husky/practice.yml", sha: null },
@@ -335,11 +253,7 @@ describe("catalog write allowlist and Git Data commits", () => {
     ]);
     expect(entries.some(({ path }) => path.startsWith("practices/other/"))).toBe(false);
 
-    const commit = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/commits"),
-    );
-
-    expect(commit?.body).toMatchObject({ message: "practice(husky): delete from dashboard" });
+    expect(commitMessage(requests)).toBe("practice(husky): delete from dashboard");
 
     const ref = requests.find(
       ({ method, path }) => method === "PATCH" && path.endsWith("/git/refs/heads/main"),
@@ -349,17 +263,12 @@ describe("catalog write allowlist and Git Data commits", () => {
   }, 15_000);
 
   it("turns off a built-in by replacing its folder with a disabled marker", async () => {
-    const appEnv = testEnv();
     const { fetchMock, requests } = gitDataFetch({ includeDisabled: true });
     vi.stubGlobal("fetch", fetchMock);
 
-    await commitCatalogChange(appEnv, { practiceId: "husky", delete: true, disable: true });
+    await commitCatalogChange(env, { practiceId: "husky", delete: true, disable: true });
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    const entries = gitTreeEntries(tree);
+    const entries = treeEntries(requests);
 
     const marker = entries.find(({ path }) => path === "practices/husky/disabled");
     expect(marker?.content).toContain("Turned off in Shipshape.");
@@ -370,46 +279,30 @@ describe("catalog write allowlist and Git Data commits", () => {
       { path: "practices/husky/disabled", sha: undefined },
     ]);
 
-    const commit = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/commits"),
-    );
-
-    expect(commit?.body).toMatchObject({
-      message: "practice(husky): turn off built-in from dashboard",
-    });
+    expect(commitMessage(requests)).toBe("practice(husky): turn off built-in from dashboard");
   }, 15_000);
 
   it("removes a disabled marker when the practice is saved", async () => {
-    const appEnv = testEnv();
     const { fetchMock, requests } = gitDataFetch({ includeDisabled: true });
     vi.stubGlobal("fetch", fetchMock);
 
-    await commitCatalogChange(appEnv, { practiceId: "husky", yaml: "version: 1\nid: husky\n" });
+    await commitCatalogChange(env, { practiceId: "husky", yaml: "version: 1\nid: husky\n" });
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    expect(gitTreeEntries(tree)).toContainEqual(
+    expect(treeEntries(requests)).toContainEqual(
       expect.objectContaining({ path: "practices/husky/disabled", sha: null }),
     );
   }, 15_000);
 
   it("preserves omitted files through the base tree", async () => {
-    const appEnv = testEnv();
     const { fetchMock, requests } = gitDataFetch();
     vi.stubGlobal("fetch", fetchMock);
 
-    await commitCatalogChange(appEnv, {
+    await commitCatalogChange(env, {
       practiceId: "husky",
       yaml: "version: 1\nid: husky\n",
     });
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    const entries = gitTreeEntries(tree);
+    const entries = treeEntries(requests);
 
     expect(entries).toHaveLength(1);
     expect(entries[0]?.path).toBe("practices/husky/practice.yml");
@@ -417,20 +310,15 @@ describe("catalog write allowlist and Git Data commits", () => {
   }, 15_000);
 
   it("cleans up replaced nested files without emitting directory entries", async () => {
-    const appEnv = testEnv();
     const { fetchMock, requests } = gitDataFetch({ includeNested: true });
     vi.stubGlobal("fetch", fetchMock);
 
-    await commitCatalogChange(appEnv, {
+    await commitCatalogChange(env, {
       practiceId: "husky",
       files: [{ path: "new-file", content: "new\n" }],
     });
 
-    const tree = requests.find(
-      ({ method, path }) => method === "POST" && path.endsWith("/git/trees"),
-    );
-
-    const entries = gitTreeEntries(tree);
+    const entries = treeEntries(requests);
 
     expect(entries.filter(({ sha }) => sha === null)).toEqual([
       {
@@ -457,12 +345,11 @@ describe("catalog write allowlist and Git Data commits", () => {
   }, 15_000);
 
   it("rejects a truncated recursive base tree before creating any Git Data objects", async () => {
-    const appEnv = testEnv();
     const { fetchMock, requests } = gitDataFetch({ truncated: true });
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      commitCatalogChange(appEnv, {
+      commitCatalogChange(env, {
         practiceId: "husky",
         yaml: "version: 1\nid: husky\n",
       }),
@@ -477,12 +364,11 @@ describe("catalog write allowlist and Git Data commits", () => {
   }, 15_000);
 
   it("rejects unsafe catalog file paths before making a GitHub request", async () => {
-    const appEnv = testEnv();
     const { fetchMock } = gitDataFetch();
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      commitCatalogChange(appEnv, {
+      commitCatalogChange(env, {
         practiceId: "husky",
         files: [{ path: "../outside", content: "nope" }],
       }),

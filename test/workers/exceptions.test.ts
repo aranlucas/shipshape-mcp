@@ -3,6 +3,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { repositoryNamed } from "@test/helpers/snapshot";
 import type { CheckResult, PracticeState } from "@/api/contract";
 import type { AppEnv } from "@/env";
 import worker from "@/index";
@@ -48,25 +49,13 @@ checks:
     path: package.json
 `;
 
-function repository(fullName: string): StoredRepository {
-  const [owner = "owner", name = "repo"] = fullName.split("/");
-
-  return {
-    fullName,
-    owner,
-    name,
-    installationId: 1,
-    private: false,
-    archived: false,
-    fork: false,
+const REPOSITORIES = ["aranlucas/go-tool", "aranlucas/web-app"].map(
+  (fullName): StoredRepository => ({
+    ...repositoryNamed(fullName),
     language: "Go",
-    defaultBranch: "main",
     pushedAt: null,
-    url: `https://github.com/${fullName}`,
-  };
-}
-
-const REPOSITORIES = ["aranlucas/go-tool", "aranlucas/web-app"].map(repository);
+  }),
+);
 
 async function publishCatalog(sha: string, source = yaml) {
   await writeCatalog(

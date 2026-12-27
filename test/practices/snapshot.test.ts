@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { createGitHubOctokit } from "@/github/client";
 import { CheckSchema, type Check, type Practice } from "@/practices/schema";
 import { runCheck } from "@/practices/checks";
-import { filesNeeded, takeSnapshot } from "@/practices/snapshot";
+import { filesNeeded } from "@/practices/check-inputs";
+import { takeSnapshot } from "@/practices/snapshot";
 import { snapshotRepository } from "@test/helpers/snapshot";
 import { repository } from "@test/helpers/github-fixtures";
 
@@ -35,6 +36,18 @@ function practice(checks: Check[], id = "practice"): Practice {
     appliesTo: { include: ["*"], exclude: [], archived: false, forks: false },
     checks,
   };
+}
+
+interface RecordedCalls {
+  calls: URL[];
+}
+
+function expectContentReadsAtHead(fixture: RecordedCalls) {
+  expect(
+    fixture.calls
+      .filter((url) => url.pathname.includes("/contents/"))
+      .every((url) => url.searchParams.get("ref") === headSha),
+  ).toBe(true);
 }
 
 interface SnapshotClientOptions {
@@ -196,11 +209,7 @@ describe("takeSnapshot API reads", () => {
       ".github/workflows/other.yaml",
     ]);
     expect(runCheck(selected, snapshot, {}).state).toBe("fail");
-    expect(
-      fixture.calls
-        .filter((url) => url.pathname.includes("/contents/"))
-        .every((url) => url.searchParams.get("ref") === headSha),
-    ).toBe(true);
+    expectContentReadsAtHead(fixture);
   });
   it("collects every Wrangler policy input at the captured commit without executing configs", async () => {
     const contents = {
@@ -229,43 +238,31 @@ describe("takeSnapshot API reads", () => {
       state: "fail",
       path: "packages/worker/package.json",
     });
-    expect(
-      fixture.calls
-        .filter((url) => url.pathname.includes("/contents/"))
-        .every((url) => url.searchParams.get("ref") === headSha),
-    ).toBe(true);
+    expectContentReadsAtHead(fixture);
   });
-  it.each(["portless-dev"] as const)(
-    "reads only the selected manifest at the captured commit for %s",
-    async (type) => {
-      const contents = {
-        "apps/web/package.json": {
-          content: JSON.stringify({
-            devDependencies: { portless: "0.15.8", cf: "1.0.0" },
-            scripts: { dev: "portless run cf dev" },
-          }),
-        },
-        "apps/web/cloudflare.config.ts": { content: "throw new Error('never execute')" },
-        "package.json": { content: "{}" },
-      };
+  it("reads only the selected manifest at the captured commit", async () => {
+    const contents = {
+      "apps/web/package.json": {
+        content: JSON.stringify({
+          devDependencies: { portless: "0.15.8", cf: "1.0.0" },
+          scripts: { dev: "portless run cf dev" },
+        }),
+      },
+      "apps/web/cloudflare.config.ts": { content: "throw new Error('never execute')" },
+      "package.json": { content: "{}" },
+    };
 
-      const fixture = snapshotClient({ treePaths: Object.keys(contents), contents });
-      const selected = check({ type, directory: "apps/web" });
+    const fixture = snapshotClient({ treePaths: Object.keys(contents), contents });
+    const selected = check({ type: "portless-dev", directory: "apps/web" });
 
-      const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [
-        practice([selected]),
-      ]);
+    const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [practice([selected])]);
 
-      expect([...snapshot.files.keys()]).toEqual(["apps/web/package.json"]);
-      expect(runCheck(selected, snapshot, {}).state).toBe("pass");
-      expect(
-        fixture.calls
-          .filter((url) => url.pathname.includes("/contents/"))
-          .every((url) => url.searchParams.get("ref") === headSha),
-      ).toBe(true);
-      expect(fixture.calls.some((url) => url.pathname.includes("/branches/"))).toBe(false);
-    },
-  );
+    expect([...snapshot.files.keys()]).toEqual(["apps/web/package.json"]);
+    expect(runCheck(selected, snapshot, {}).state).toBe("pass");
+    expectContentReadsAtHead(fixture);
+    expect(fixture.calls.some((url) => url.pathname.includes("/branches/"))).toBe(false);
+  });
+
   it("collects the manifest and CI workflow for the test-script rule at the captured commit", async () => {
     const path = ".github/workflows/ci.yml";
 
@@ -283,11 +280,7 @@ describe("takeSnapshot API reads", () => {
 
     expect(runCheck(selected, snapshot, {}).state).toBe("pass");
     expect([...snapshot.files.keys()].toSorted()).toEqual([path, "package.json"]);
-    expect(
-      fixture.calls
-        .filter((url) => url.pathname.includes("/contents/"))
-        .every((url) => url.searchParams.get("ref") === headSha),
-    ).toBe(true);
+    expectContentReadsAtHead(fixture);
     expect(fixture.calls.some((url) => url.pathname.includes("/branches/"))).toBe(false);
   });
 
@@ -324,11 +317,7 @@ describe("takeSnapshot API reads", () => {
         state: "fail",
         path: "fixtures/package.json",
       });
-      expect(
-        fixture.calls
-          .filter((url) => url.pathname.includes("/contents/"))
-          .every((url) => url.searchParams.get("ref") === headSha),
-      ).toBe(true);
+      expectContentReadsAtHead(fixture);
     },
   );
 

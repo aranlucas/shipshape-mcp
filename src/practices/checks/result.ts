@@ -1,7 +1,7 @@
 import type { CheckResult } from "../../api/contract";
 import type { ConfigValue } from "../config-value";
-import { checkLabel, type Check } from "../schema";
 import { z } from "zod";
+import { checkLabel, type Check } from "../schema";
 
 const DiagnosticText = z.string();
 
@@ -12,6 +12,19 @@ export interface CheckOutcome {
   expected?: ConfigValue;
   actual?: ConfigValue;
   detail?: string | null;
+  /** The inspected file was absent from the evaluated tree. */
+  pathMissing?: boolean;
+}
+
+interface HasState {
+  state: CheckResult["state"];
+}
+
+/** The first failing item, else the first unknown one, else undefined. */
+export function firstNonPassing<T extends HasState>(items: readonly T[]): T | undefined {
+  return (
+    items.find((item) => item.state === "fail") ?? items.find((item) => item.state === "unknown")
+  );
 }
 
 const MAX_DIAGNOSTIC_BYTES = 2 * 1024;
@@ -20,16 +33,11 @@ const DIAGNOSTIC_TRUNCATION_SUFFIX = "… [truncated for storage]";
 
 const diagnosticEncoder = new TextEncoder();
 
-function stringified(value: ConfigValue): string | null {
+// A ConfigValue is JSON, so JSON.stringify always returns a string for it (null becomes "null").
+function stringified(value: ConfigValue): string {
   const text = DiagnosticText.safeParse(value);
 
-  if (text.success) {
-    return text.data;
-  }
-
-  const serialized = JSON.stringify(value);
-
-  return serialized ?? null;
+  return text.success ? text.data : JSON.stringify(value);
 }
 
 interface DiagnosticPreview {
@@ -44,10 +52,7 @@ function encodedDiagnosticBytes(text: string): number {
 function diagnosticPreview(value: ConfigValue): DiagnosticPreview {
   const text = stringified(value);
 
-  if (
-    text === null ||
-    (text.length <= MAX_DIAGNOSTIC_BYTES && encodedDiagnosticBytes(text) <= MAX_DIAGNOSTIC_BYTES)
-  ) {
+  if (text.length <= MAX_DIAGNOSTIC_BYTES && encodedDiagnosticBytes(text) <= MAX_DIAGNOSTIC_BYTES) {
     return { text, truncated: false };
   }
 
@@ -97,7 +102,7 @@ export function formatCheckResult(check: Check, outcome: CheckOutcome): CheckRes
         ).text
       : detail.text;
 
-  return {
+  const result: CheckResult = {
     type: check.type,
     label: checkLabel(check),
     state: outcome.state,
@@ -106,4 +111,10 @@ export function formatCheckResult(check: Check, outcome: CheckOutcome): CheckRes
     actual: actual.text,
     detail: detailText,
   };
+
+  if (outcome.pathMissing) {
+    result.pathMissing = true;
+  }
+
+  return result;
 }

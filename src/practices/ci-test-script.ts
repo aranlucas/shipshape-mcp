@@ -7,7 +7,7 @@ import {
   type ConfigDocument,
   type ConfigValue,
 } from "./config-value";
-import { readConfigFile } from "./repository-files";
+import { readConfigFile, unreadableOutcome } from "./repository-files";
 import type { CheckOutcome } from "./checks/result";
 import type { RepoSnapshot } from "./snapshot";
 
@@ -37,8 +37,8 @@ function invokesTest(
   }
 
   const command = (lines[0] ?? "").replaceAll(/\s+/gu, " ");
-  const call = /^(?:pnpm|npm|yarn|bun) (?:run )?([\w:.-]+)$/u.exec(command);
-  const name = call?.[1];
+  const call = /^(pnpm|npm|yarn|bun) (run )?([\w:.-]+)$/u.exec(command);
+  const name = call?.[3];
 
   if (!name) {
     return /^[\w ./:=-]+$/u.test(command) && !/^(?:pnpm|npm|yarn|bun)\b/u.test(command)
@@ -47,7 +47,12 @@ function invokesTest(
   }
 
   if (name === "test") {
-    return "invoked";
+    // `bun test` starts Bun's own runner and ignores scripts.test; only `bun run test` runs it.
+    const bunBuiltin = call?.[1] === "bun" && !call[2];
+
+    return bunBuiltin && scripts.test?.trim().replaceAll(/\s+/gu, " ") !== "bun test"
+      ? "absent"
+      : "invoked";
   }
 
   if (!Object.hasOwn(scripts, name)) {
@@ -106,12 +111,7 @@ export function inspectCiTestScript(snapshot: RepoSnapshot): CheckOutcome {
   const manifestFile = readConfigFile(snapshot, "package.json", "json");
 
   if (manifestFile.status !== "available") {
-    return {
-      state: manifestFile.status === "missing" ? "fail" : "unknown",
-      path: "package.json",
-      detail:
-        manifestFile.status === "missing" ? "Declare a package test script." : manifestFile.detail,
-    };
+    return unreadableOutcome(manifestFile, "package.json", "Declare a package test script.");
   }
 
   const manifest = Manifest.safeParse(manifestFile.value);
@@ -132,11 +132,7 @@ export function inspectCiTestScript(snapshot: RepoSnapshot): CheckOutcome {
   const evidence = { path: CI_WORKFLOW_PATH };
 
   if (file.status !== "available") {
-    return {
-      ...evidence,
-      state: file.status === "missing" ? "fail" : "unknown",
-      detail: file.status === "missing" ? "The required CI workflow is missing." : file.detail,
-    };
+    return unreadableOutcome(file, CI_WORKFLOW_PATH, "The required CI workflow is missing.");
   }
 
   const workflow = file.value;

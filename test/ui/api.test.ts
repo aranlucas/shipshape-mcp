@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/ui/api";
 
-// The Worker refuses non-GET API requests without a JSON content type.
 describe("dashboard API client", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

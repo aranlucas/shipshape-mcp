@@ -154,8 +154,6 @@ export async function handleWebhook(request: Request, env: AppEnv): Promise<Resp
       event,
       repository: push.repository.full_name,
       installationId: push.installation.id,
-      ref: push.ref,
-      defaultBranch: push.repository.default_branch,
     };
   } else if (event === "repository") {
     const target = repositoryEventSchema.parse(payload);

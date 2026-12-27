@@ -1,4 +1,5 @@
 import { advanceRetryTimers } from "@test/helpers/retry-timers";
+import { repositoryNamed } from "@test/helpers/snapshot";
 import { queueSendResponse } from "@test/helpers/queue";
 import type { JsonValue } from "@test/helpers/json";
 import { createExecutionContext, createMessageBatch, env, getQueueResult } from "cloudflare:test";
@@ -9,7 +10,7 @@ import type { Practice } from "@/practices/schema";
 import { type Catalog, type CatalogPractice } from "@/practices/catalog";
 import * as evaluate from "@/practices/evaluate";
 import * as store from "@/practices/store";
-import { upsertRepositories, writeCatalog, type StoredRepository } from "@/practices/store";
+import { upsertRepositories, writeCatalog } from "@/practices/store";
 import * as jobs from "@/jobs/store";
 import { dispatchJobs, reconcileJobs } from "@/jobs/dispatch";
 import { enqueueRepositories, handleQueue } from "@/queue";
@@ -20,24 +21,6 @@ const appEnv = env as AppEnv;
 const headSha = "b".repeat(40);
 
 const catalogSha = "a".repeat(40);
-
-function repository(fullName: string, installationId: number): StoredRepository {
-  const [owner, name] = fullName.split("/");
-
-  return {
-    fullName,
-    owner: owner ?? "owner",
-    name: name ?? "repo",
-    installationId,
-    private: false,
-    archived: false,
-    fork: false,
-    language: "TypeScript",
-    defaultBranch: "main",
-    pushedAt: "2026-10-15T12:00:00Z",
-    url: `https://github.com/${fullName}`,
-  };
-}
 
 function practice(id: string): CatalogPractice {
   const value: Practice = {
@@ -119,16 +102,12 @@ function mockGitHub(treeStatus = 200): void {
 }
 
 function queueSpies() {
-  const send = vi.spyOn(appEnv.EVALUATIONS, "send").mockResolvedValue(queueSendResponse);
   const sendBatch = vi.spyOn(appEnv.EVALUATIONS, "sendBatch").mockResolvedValue(queueSendResponse);
 
   return {
-    send,
     sendBatch,
-    messages: () => [
-      ...send.mock.calls.map(([body]) => body),
-      ...sendBatch.mock.calls.flatMap(([messages]) => [...messages].map((message) => message.body)),
-    ],
+    messages: () =>
+      sendBatch.mock.calls.flatMap(([messages]) => [...messages].map((message) => message.body)),
   };
 }
 
@@ -158,7 +137,7 @@ async function runQueue(messages: EvaluationMessage[]) {
   return getQueueResult(batch, createExecutionContext());
 }
 
-async function seed(repos = [repository("octo/demo", 1)]) {
+async function seed(repos = [repositoryNamed("octo/demo", 1)]) {
   await upsertRepositories(appEnv.DB, repos, new Date().toISOString());
   await writeCatalog(appEnv.DB, catalog(), new Date().toISOString());
 
@@ -240,7 +219,7 @@ describe("durable evaluation jobs", () => {
   );
 
   it("completes each job once even when its delivery repeats before another job finishes", async () => {
-    const repos = await seed([repository("octo/one", 1), repository("octo/two", 2)]);
+    const repos = await seed([repositoryNamed("octo/one", 1), repositoryNamed("octo/two", 2)]);
     const evaluateMock = vi.spyOn(evaluate, "evaluateRepository").mockResolvedValue("evaluated");
     const spies = queueSpies();
     expect(await enqueueRepositories(appEnv, repos, "sweep")).toBe(2);
@@ -304,7 +283,7 @@ describe("durable evaluation jobs", () => {
   });
 
   it("repairs stale progress including running jobs and delayed retries", async () => {
-    const repos = await seed([repository("octo/one", 1), repository("octo/two", 2)]);
+    const repos = await seed([repositoryNamed("octo/one", 1), repositoryNamed("octo/two", 2)]);
     await jobs.createRun(appEnv.DB, repos, "sweep", { id: "sweep" });
     await leaseFor("sweep:octo/one");
     await jobs.retryJob(appEnv.DB, await leaseFor("sweep:octo/two"), 600);
@@ -401,7 +380,7 @@ describe("durable evaluation jobs", () => {
 
   it("fans out a large run using bounded queue batches", async () => {
     const repos = await seed(
-      Array.from({ length: 101 }, (_, index) => repository(`octo/repo-${index}`, 1)),
+      Array.from({ length: 101 }, (_, index) => repositoryNamed(`octo/repo-${index}`, 1)),
     );
 
     const spies = queueSpies();
@@ -559,7 +538,9 @@ describe("durable evaluation jobs", () => {
     }
 
     await runQueue([child]);
-    expect((await store.readResults(appEnv.DB))[0]?.cell).toMatchObject({ state: "pass" });
+    expect((await store.readResults(appEnv.DB, repos[0].fullName))[0]?.cell).toMatchObject({
+      state: "pass",
+    });
     expect(await pending()).toMatchObject({ pending: 0 });
   });
 

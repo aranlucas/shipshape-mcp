@@ -1,13 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { accessTokenOptions, authSettings, validateAccessToken } from "@/auth/better-auth";
-import {
-  appendSetCookie,
-  clearCookie,
-  getCookie,
-  makeCookie,
-  securityHeaders,
-} from "@/oauth-security";
+import { clearCookie, getCookie, makeCookie, securityHeaders } from "@/oauth-security";
 import {
   AUTH_RESOURCE,
   AUTH_SCOPE,
@@ -43,28 +37,20 @@ function mockJwks(fixture = auth) {
 }
 
 describe("central Auth access tokens", () => {
-  it.each(["RS256"])(
-    "verifies a signed %s access token and maps linked GitHub identity",
-    async (algorithm) => {
-      const fixture = await authTokenFixture(algorithm);
-      mockJwks(fixture);
-      const expiresAt = Math.floor(Date.now() / 1_000) + 180;
+  it("verifies a signed RS256 access token and maps linked GitHub identity", async () => {
+    mockJwks();
+    const expiresAt = Math.floor(Date.now() / 1_000) + 180;
 
-      expect(
-        await validateAccessToken(
-          environment(fixture),
-          AUTH_RESOURCE,
-          await fixture.sign({ exp: expiresAt }),
-        ),
-      ).toEqual({
-        identity: { login: "aranlucas", userId: 1001 },
-        subject: "auth-user-1",
-        clientId: "shipshape-test-client",
-        expiresAt,
-        scopes: [AUTH_SCOPE],
-      });
-    },
-  );
+    expect(
+      await validateAccessToken(environment(), AUTH_RESOURCE, await auth.sign({ exp: expiresAt })),
+    ).toEqual({
+      identity: { login: "aranlucas", userId: 1001 },
+      subject: "auth-user-1",
+      clientId: "shipshape-test-client",
+      expiresAt,
+      scopes: [AUTH_SCOPE],
+    });
+  });
 
   it.each(["ES256", "RS384", "EdDSA"])(
     "rejects %s even with its matching public key",
@@ -191,8 +177,8 @@ describe("central Auth access tokens", () => {
 describe("browser security helpers", () => {
   it("preserves multiple secure cookies and emits hardening headers", () => {
     const headers = securityHeaders();
-    appendSetCookie(headers, makeCookie("__Host-one", "first", { maxAge: 300 }));
-    appendSetCookie(headers, clearCookie("__Host-two"));
+    headers.append("Set-Cookie", makeCookie("__Host-one", "first", { maxAge: 300 }));
+    headers.append("Set-Cookie", clearCookie("__Host-two"));
 
     expect(headers.get("Set-Cookie")).toContain(
       "__Host-one=first; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=300",

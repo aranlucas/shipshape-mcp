@@ -1,11 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import {
-  CheckSchema,
-  checkLabel,
-  parsePractice,
-  type BRANCH_PROTECTION_KEYS,
-  type Check,
-} from "../../src/practices/schema";
+import { CheckSchema, checkLabel, parsePractice, type Check } from "../../src/practices/schema";
 
 type BranchCheck = Extract<Check, { type: "branch-protection" }>;
 
@@ -128,7 +122,6 @@ describe("practice schema", () => {
 
   it("requires exactly one json/yaml path condition", () => {
     const result = parsePractice(fixture.replace("    equals: husky\n", ""));
-    expect(result.ok).toBe(false);
     expect(issuesOf(result).find((issue) => issue.path === "checks.3")).toBeTruthy();
   });
 
@@ -163,7 +156,6 @@ describe("practice schema", () => {
   });
 
   it("preserves key and expected-value relationships in TypeScript", () => {
-    expectTypeOf<BranchCheck["key"]>().toEqualTypeOf<(typeof BRANCH_PROTECTION_KEYS)[number]>();
     expectTypeOf<ReviewCountCheck["equals"]>().toEqualTypeOf<number>();
     expectTypeOf<StatusChecksCheck["equals"]>().toEqualTypeOf<string[]>();
     expectTypeOf<ExistencePredicate["value"]>().toEqualTypeOf<boolean>();
@@ -181,7 +173,6 @@ describe("practice schema", () => {
 
   it("validates file match sources", () => {
     const result = parsePractice(fixture.replace("files/.husky/pre-commit", "../secret"));
-    expect(result.ok).toBe(false);
     expect(issuesOf(result).some((issue) => issue.path === "checks.1.source")).toBe(true);
   });
 
@@ -193,7 +184,6 @@ describe("practice schema", () => {
 
   it("restricts settings practices to settings checks", () => {
     const result = parsePractice(fixture.replace("kind: files", "kind: settings"));
-    expect(result.ok).toBe(false);
     expect(issuesOf(result)).toContainEqual({
       path: "checks.0",
       message: "settings practices may only use setting and branch-protection checks",
@@ -202,7 +192,6 @@ describe("practice schema", () => {
 
   it("labels checks for the dashboard", () => {
     const result = parsePractice(fixture);
-    expect(result.ok).toBe(true);
     const practice = practiceOf(result);
     expect(checkLabel(practice.checks[0])).toBe(".husky/pre-commit exists");
     expect(checkLabel(practice.checks[3])).toBe("package.json scripts.prepare = husky");

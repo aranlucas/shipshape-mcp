@@ -3,12 +3,12 @@
 import { env } from "cloudflare:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
+import { repositoryNamed } from "@test/helpers/snapshot";
 import type { AppEnv } from "@/env";
 import { createPracticesServer } from "@/mcp";
 import { saveException } from "@/practices/exceptions";
-import { parsePractice } from "@/practices/schema";
 import {
   upsertRepositories,
   writeCatalog,
@@ -21,61 +21,18 @@ import {
   PrioritiesResponseSchema,
   RepoDetailResponseSchema,
 } from "@test/helpers/contract-schemas";
+import { brokenYaml, practice, validYaml } from "@test/helpers/practice-fixtures";
 
 const appEnv = env as AppEnv;
 const catalogSha = "a".repeat(40);
 
-const validYaml = `version: 1
-id: husky
-title: Husky hooks
-summary: Keep hooks configured
-kind: files
-checks:
-  - type: file-exists
-    path: .husky/pre-commit
-`;
-
-const brokenYaml = `version: 1
-id: broken
-title: Broken
-summary: Invalid check
-kind: files
-checks:
-  - type: file-exist
-    path: README.md
-`;
-
 function repository(fullName: string): StoredRepository {
-  const [owner = "owner", name = "repo"] = fullName.split("/");
-
-  return {
-    fullName,
-    owner,
-    name,
-    installationId: 1,
-    private: false,
-    archived: false,
-    fork: false,
-    language: "TypeScript",
-    defaultBranch: "main",
-    pushedAt: "2026-10-15T12:00:00.000Z",
-    url: `https://github.com/${fullName}`,
-  };
-}
-
-function practice(id: string, yaml: string, files: Record<string, string> = {}) {
-  return {
-    id,
-    folder: id,
-    yaml,
-    instructions: id === "husky" ? "Install the hook." : null,
-    files,
-    parsed: parsePractice(yaml, id),
-  };
+  return { ...repositoryNamed(fullName), pushedAt: "2026-10-15T12:00:00.000Z" };
 }
 
 async function seed() {
   await appEnv.DB.batch([
+    appEnv.DB.prepare("DELETE FROM accepted_exceptions"),
     appEnv.DB.prepare("DELETE FROM results"),
     appEnv.DB.prepare("DELETE FROM catalog"),
     appEnv.DB.prepare("DELETE FROM repositories"),
@@ -126,8 +83,12 @@ async function connect() {
 
   await server.connect(serverTransport);
   await client.connect(clientTransport);
+  onTestFinished(async () => {
+    await client.close();
+    await server.close();
+  });
 
-  return { client, server };
+  return { client };
 }
 
 function jsonPayload(result: Awaited<ReturnType<Client["callTool"]>>) {
@@ -143,56 +104,46 @@ describe("practice MCP tools", () => {
   beforeEach(seed);
 
   it("lists exactly four read-only tools with structured JSON text results", async () => {
-    const { client, server } = await connect();
+    const { client } = await connect();
 
-    try {
-      const { tools } = await client.listTools();
-      expect(tools.map((tool) => tool.name).toSorted()).toEqual([
-        "maintenance_priorities",
-        "practice_detail",
-        "practices_overview",
-        "repo_practices",
-      ]);
-      for (const tool of tools) {
-        expect(tool.annotations).toEqual({
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: true,
-        });
-      }
-
-      const result = await client.callTool({ name: "practices_overview", arguments: {} });
-      const payload = OverviewResponseSchema.parse(jsonPayload(result));
-      expect(payload.catalog).toEqual({
-        repo: "aranlucas/practices",
-        sha: catalogSha,
-        loadedAt: "2026-10-15T12:00:00.000Z",
-        disabled: [],
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).toSorted()).toEqual([
+      "maintenance_priorities",
+      "practice_detail",
+      "practices_overview",
+      "repo_practices",
+    ]);
+    for (const tool of tools) {
+      expect(tool.annotations).toEqual({
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
       });
-    } finally {
-      await client.close();
-      await server.close();
     }
+
+    const result = await client.callTool({ name: "practices_overview", arguments: {} });
+    const payload = OverviewResponseSchema.parse(jsonPayload(result));
+    expect(payload.catalog).toEqual({
+      repo: "aranlucas/practices",
+      sha: catalogSha,
+      loadedAt: "2026-10-15T12:00:00.000Z",
+      disabled: [],
+    });
   });
 
   it("filters overview repos and cells by owner and state", async () => {
-    const { client, server } = await connect();
+    const { client } = await connect();
 
-    try {
-      const result = await client.callTool({
-        name: "practices_overview",
-        arguments: { owner: "aranlucas", state: "fail" },
-      });
-      const payload = OverviewResponseSchema.parse(jsonPayload(result));
+    const result = await client.callTool({
+      name: "practices_overview",
+      arguments: { owner: "aranlucas", state: "fail" },
+    });
+    const payload = OverviewResponseSchema.parse(jsonPayload(result));
 
-      expect(payload.repos.map((repo) => repo.fullName)).toEqual(["aranlucas/alpha"]);
-      expect(Object.keys(payload.results)).toEqual(["aranlucas/alpha"]);
-      expect(payload.results["aranlucas/alpha"]?.husky?.state).toBe("fail");
-    } finally {
-      await client.close();
-      await server.close();
-    }
+    expect(payload.repos.map((repo) => repo.fullName)).toEqual(["aranlucas/alpha"]);
+    expect(Object.keys(payload.results)).toEqual(["aranlucas/alpha"]);
+    expect(payload.results["aranlucas/alpha"]?.husky?.state).toBe("fail");
   });
 
   it("ranks failing practices across repositories and scopes them by owner and limit", async () => {
@@ -206,68 +157,58 @@ describe("practice MCP tools", () => {
         catalogSha,
       },
     ]);
-    const { client, server } = await connect();
+    const { client } = await connect();
 
-    try {
-      const all = PrioritiesResponseSchema.parse(
-        jsonPayload(await client.callTool({ name: "maintenance_priorities", arguments: {} })),
-      );
-      expect(all.catalog.sha).toBe(catalogSha);
-      expect(all.actions.map((action) => action.practice.id)).toEqual(["husky"]);
-      expect(all.actions[0]?.repos.map((repo) => repo.fullName)).toEqual([
-        "aranlucas/alpha",
-        "other/repo",
-      ]);
+    const all = PrioritiesResponseSchema.parse(
+      jsonPayload(await client.callTool({ name: "maintenance_priorities", arguments: {} })),
+    );
+    expect(all.catalog.sha).toBe(catalogSha);
+    expect(all.actions.map((action) => action.practice.id)).toEqual(["husky"]);
+    expect(all.actions[0]?.repos.map((repo) => repo.fullName)).toEqual([
+      "aranlucas/alpha",
+      "other/repo",
+    ]);
 
-      const scoped = PrioritiesResponseSchema.parse(
-        jsonPayload(
-          await client.callTool({
-            name: "maintenance_priorities",
-            arguments: { owner: "ARANLUCAS" },
-          }),
-        ),
-      );
-      expect(scoped.actions[0]?.repos.map((repo) => repo.fullName)).toEqual(["aranlucas/alpha"]);
+    const scoped = PrioritiesResponseSchema.parse(
+      jsonPayload(
+        await client.callTool({
+          name: "maintenance_priorities",
+          arguments: { owner: "ARANLUCAS" },
+        }),
+      ),
+    );
+    expect(scoped.actions[0]?.repos.map((repo) => repo.fullName)).toEqual(["aranlucas/alpha"]);
 
-      const invalid = await client.callTool({
-        name: "maintenance_priorities",
-        arguments: { limit: 0 },
-      });
-      expect(invalid.isError).toBe(true);
-    } finally {
-      await client.close();
-      await server.close();
-    }
+    const invalid = await client.callTool({
+      name: "maintenance_priorities",
+      arguments: { limit: 0 },
+    });
+    expect(invalid.isError).toBe(true);
   });
 
   it("returns strict repo and practice detail contracts and maps unknown repos to tool errors", async () => {
-    const { client, server } = await connect();
+    const { client } = await connect();
 
-    try {
-      const repo = await client.callTool({
-        name: "repo_practices",
-        arguments: { owner: "aranlucas", repo: "alpha" },
-      });
-      const repoPayload = RepoDetailResponseSchema.parse(jsonPayload(repo));
-      expect(repoPayload.repo.fullName).toBe("aranlucas/alpha");
+    const repo = await client.callTool({
+      name: "repo_practices",
+      arguments: { owner: "aranlucas", repo: "alpha" },
+    });
+    const repoPayload = RepoDetailResponseSchema.parse(jsonPayload(repo));
+    expect(repoPayload.repo.fullName).toBe("aranlucas/alpha");
 
-      const detail = await client.callTool({
-        name: "practice_detail",
-        arguments: { id: "husky" },
-      });
-      const detailPayload = PracticeDetailResponseSchema.parse(jsonPayload(detail));
-      expect(detailPayload.practice.id).toBe("husky");
+    const detail = await client.callTool({
+      name: "practice_detail",
+      arguments: { id: "husky" },
+    });
+    const detailPayload = PracticeDetailResponseSchema.parse(jsonPayload(detail));
+    expect(detailPayload.practice.id).toBe("husky");
 
-      const missing = await client.callTool({
-        name: "repo_practices",
-        arguments: { owner: "aranlucas", repo: "missing" },
-      });
-      expect(missing.isError).toBe(true);
-      expect(missing.content).toEqual([{ type: "text", text: "Repository not found" }]);
-    } finally {
-      await client.close();
-      await server.close();
-    }
+    const missing = await client.callTool({
+      name: "repo_practices",
+      arguments: { owner: "aranlucas", repo: "missing" },
+    });
+    expect(missing.isError).toBe(true);
+    expect(missing.content).toEqual([{ type: "text", text: "Repository not found" }]);
   });
 
   it("counts only the requested practice's current results in tracked repositories", async () => {
@@ -319,28 +260,22 @@ describe("practice MCP tools", () => {
       reason: "Throwaway project",
       until: null,
     });
-    const { client, server } = await connect();
+    const { client } = await connect();
 
-    try {
-      const detail = PracticeDetailResponseSchema.parse(
-        jsonPayload(await client.callTool({ name: "practice_detail", arguments: { id: "husky" } })),
-      );
+    const detail = PracticeDetailResponseSchema.parse(
+      jsonPayload(await client.callTool({ name: "practice_detail", arguments: { id: "husky" } })),
+    );
 
-      // alpha fails; zeta was never checked and stale was checked against another catalog.
-      expect(detail.counts).toEqual({
-        pass: 1,
-        fail: 1,
-        accepted: 1,
-        unknown: 2,
-        not_applicable: 1,
-      });
-      expect(detail.exceptions).toEqual([
-        { repo: "aranlucas/accepted", state: "accepted", exception },
-      ]);
-    } finally {
-      await client.close();
-      await server.close();
-      await appEnv.DB.prepare("DELETE FROM accepted_exceptions").run();
-    }
+    // alpha fails; zeta was never checked and stale was checked against another catalog.
+    expect(detail.counts).toEqual({
+      pass: 1,
+      fail: 1,
+      accepted: 1,
+      unknown: 2,
+      not_applicable: 1,
+    });
+    expect(detail.exceptions).toEqual([
+      { repo: "aranlucas/accepted", state: "accepted", exception },
+    ]);
   });
 });

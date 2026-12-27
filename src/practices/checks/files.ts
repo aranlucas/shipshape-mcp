@@ -60,7 +60,7 @@ export function inspectFileMatches(
 
   switch (file.status) {
     case "missing":
-      return { state: "fail", path: check.path, expected: source };
+      return { state: "fail", path: check.path, expected: source, pathMissing: true };
     case "unavailable":
       return { state: "unknown", path: check.path, detail: file.detail };
     case "available": {
@@ -80,7 +80,7 @@ export function inspectFileContains(
 
   switch (file.status) {
     case "missing":
-      return { state: "fail", path: check.path, expected: check.text };
+      return { state: "fail", path: check.path, expected: check.text, pathMissing: true };
     case "unavailable":
       return { state: "unknown", path: check.path, detail: file.detail };
     case "available":

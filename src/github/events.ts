@@ -2,33 +2,11 @@ import { logger } from "../logger";
 import pLimit from "p-limit";
 import type { AppEnv, WebhookMessage } from "../env";
 import { loadCatalog } from "../practices/catalog";
-import { listRepositories, type StoredRepository } from "../practices/store";
+import { listRepositories } from "../practices/store";
 import { enqueueRepositories } from "../queue";
 import { syncInventory } from "../inventory/sync";
 import { createRun } from "../jobs/store";
 import { tryDispatchJobs } from "../jobs/dispatch";
-
-function queuedRepository(
-  fullName: string,
-  installationId: number,
-  defaultBranch = "main",
-): StoredRepository {
-  const separator = fullName.indexOf("/");
-
-  return {
-    fullName,
-    owner: fullName.slice(0, separator),
-    name: fullName.slice(separator + 1),
-    installationId,
-    private: false,
-    archived: false,
-    fork: false,
-    language: null,
-    defaultBranch,
-    pushedAt: null,
-    url: `https://github.com/${fullName}`,
-  };
-}
 
 async function processWebhook(message: WebhookMessage, env: AppEnv): Promise<void> {
   const runId = `webhook:${message.deliveryId}`;
@@ -51,7 +29,7 @@ async function processWebhook(message: WebhookMessage, env: AppEnv): Promise<voi
     } else {
       await enqueueRepositories(
         env,
-        [queuedRepository(message.repository, message.installationId, message.defaultBranch)],
+        [{ fullName: message.repository, installationId: message.installationId }],
         "push",
         { id: runId },
       );

@@ -1,10 +1,5 @@
 import type { GitHubBranchProtection } from "../github/schemas";
 
-export interface StatusCheckFact {
-  readonly context: string;
-  readonly appId: number | null;
-}
-
 /** Branch protection as GitHub reports it; booleans are null when absent. */
 export interface ProtectionState {
   readonly requiredSignatures: boolean | null;
@@ -19,12 +14,8 @@ export interface ProtectionState {
     readonly requiredApprovingReviews: number;
     readonly requireLastPushApproval: boolean;
   } | null;
-  readonly statusChecks: {
-    readonly strict: boolean;
-    readonly checks: readonly StatusCheckFact[];
-  } | null;
-  /** Push restrictions name users and teams that a replacement cannot rebuild. */
-  readonly restricted: boolean;
+  /** Required status check names; empty when GitHub reports no status-check rule. */
+  readonly statusCheckContexts: string[];
 }
 
 export type BranchProtectionFact =
@@ -51,16 +42,8 @@ export function protectionState(protection: GitHubBranchProtection): ProtectionS
           requireLastPushApproval: reviews.require_last_push_approval ?? false,
         }
       : null,
-    statusChecks: checks
-      ? {
-          strict: checks.strict ?? false,
-          checks: checks.checks?.length
-            ? checks.checks.flatMap((check) =>
-                check.context ? [{ context: check.context, appId: check.app_id ?? null }] : [],
-              )
-            : (checks.contexts ?? []).map((context) => ({ context, appId: null })),
-        }
-      : null,
-    restricted: protection.restrictions !== null && protection.restrictions !== undefined,
+    statusCheckContexts: checks?.checks?.length
+      ? checks.checks.flatMap((check) => (check.context ? [check.context] : []))
+      : (checks?.contexts ?? []),
   };
 }

@@ -100,10 +100,6 @@ export function inspectCommand(
     )
     .filter(Boolean);
 
-  if (!lines.length) {
-    return "absent";
-  }
-
   // Husky runs user hooks with sh -e. Package scripts generally do not: a
   // later command on a new line can swallow the target command's failure.
   if (!hook && lines.length > 1) {

@@ -58,6 +58,7 @@ const checkResult = z.strictObject({
   expected: z.string().nullable(),
   actual: z.string().nullable(),
   detail: z.string().nullable(),
+  pathMissing: z.literal(true).optional(),
 });
 
 export const OverviewResponseSchema = z.strictObject({

@@ -1,46 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type {
-  AcceptedException,
-  CheckResult,
-  PracticeSummary,
-  RepoSummary,
-  ResultState,
-} from "@/api/contract";
+import type { AcceptedException, CheckResult, PracticeSummary, ResultState } from "@/api/contract";
 import { rankPriorities, type PriorityResult } from "@/practices/priorities";
+import { practiceSummary as practice, repoSummary as repo } from "@test/helpers/summaries";
 
 const CHECKED_AT = "2026-10-15T12:00:00.000Z";
-
-function practice(id: string, kind: "files" | "settings", valid = true): PracticeSummary {
-  return {
-    id,
-    title: id,
-    summary: `${id} summary`,
-    kind,
-    valid,
-    error: valid ? null : "checks.0.type: Invalid option",
-    origin: "custom",
-    matchesBuiltIn: false,
-  };
-}
-
-function repo(fullName: string, flags: Partial<RepoSummary> = {}): RepoSummary {
-  const [owner = "owner", name = "repo"] = fullName.split("/");
-
-  return {
-    fullName,
-    owner,
-    name,
-    private: false,
-    archived: false,
-    fork: false,
-    language: "TypeScript",
-    defaultBranch: "main",
-    pushedAt: null,
-    url: `https://github.com/${fullName}`,
-    ...flags,
-  };
-}
 
 function check(state: CheckResult["state"], label: string): CheckResult {
   return {

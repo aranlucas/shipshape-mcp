@@ -1,25 +1,18 @@
+import { verify } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { GITHUB_API_VERSION } from "@/config";
 import { createAppJwt, InstallationUnavailableError, installationToken } from "@/github/app";
 import { TEST_PRIVATE_KEY_PEM, TEST_PUBLIC_KEY_PEM } from "@test/helpers/app-key";
+import { memoryKv } from "@test/helpers/oauth-state";
+import type { OAuthStateStore } from "@/oauth-security";
 
-interface TestKv {
-  get(key: string): Promise<string | null>;
-  put(key: string, value: string, options?: PutOptions): Promise<void>;
-  delete(key: string): Promise<void>;
-}
-
-interface PutOptions {
-  expirationTtl?: number;
-}
-
-function createTestEnv(kv: TestKv, apiVersion?: string): Parameters<typeof installationToken>[0] {
-  // SAFETY: the KV fixture implements every operation used by installationToken.
+function createTestEnv(kv: OAuthStateStore): Parameters<typeof installationToken>[0] {
+  // SAFETY: memoryKv implements every KV operation used by installationToken.
   return {
     OAUTH_KV: kv as Parameters<typeof installationToken>[0]["OAUTH_KV"],
     GITHUB_APP_ID: "1",
     GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY_PEM,
-    GITHUB_API_VERSION: apiVersion,
   };
 }
 
@@ -29,15 +22,6 @@ function decode(part: string): Record<string, string | number> {
     string,
     string | number
   >;
-}
-
-function pemBytes(pem: string): ArrayBuffer {
-  const bytes = Buffer.from(pem.replaceAll(/-----[^-]+-----|\s/gu, ""), "base64");
-  const result = new ArrayBuffer(bytes.byteLength);
-
-  new Uint8Array(result).set(bytes);
-
-  return result;
 }
 
 const TokenRequestBodySchema = z.strictObject({
@@ -66,19 +50,11 @@ describe("createAppJwt", () => {
       exp: 1_800_000_540,
     });
 
-    const key = await crypto.subtle.importKey(
-      "spki",
-      pemBytes(TEST_PUBLIC_KEY_PEM),
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["verify"],
-    );
-
-    const verified = await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5",
-      key,
+    const verified = verify(
+      "RSA-SHA256",
+      Buffer.from(`${header}.${payload}`),
+      TEST_PUBLIC_KEY_PEM,
       Buffer.from(signature, "base64url"),
-      new TextEncoder().encode(`${header}.${payload}`),
     );
 
     expect(verified).toBe(true);
@@ -99,19 +75,8 @@ describe("installationToken", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2029-12-31T23:00:00.000Z"));
 
-    const values = new Map<string, string>();
-
-    const put = vi.fn((key: string, value: string, _options?: PutOptions) => {
-      values.set(key, value);
-
-      return Promise.resolve();
-    });
-
-    const kv: TestKv = {
-      get: (key) => Promise.resolve(values.get(key) ?? null),
-      put,
-      delete: () => Promise.resolve(),
-    };
+    const kv = memoryKv();
+    const put = vi.spyOn(kv, "put");
 
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
@@ -122,7 +87,7 @@ describe("installationToken", () => {
         ),
       );
 
-    const env = createTestEnv(kv, "2025-01-01");
+    const env = createTestEnv(kv);
     const first = await installationToken(env, 42);
     const second = await installationToken(env, 42);
     const [input, init] = fetchMock.mock.calls[0] ?? [];
@@ -136,29 +101,21 @@ describe("installationToken", () => {
     expect(init?.method).toBe("POST");
     expect(authorization).toMatch(/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u);
     expect(headers.get("User-Agent")).toBe("shipshape-mcp");
-    expect(headers.get("X-GitHub-Api-Version")).toBe("2025-01-01");
+    expect(headers.get("X-GitHub-Api-Version")).toBe(GITHUB_API_VERSION);
     // Without explicit permissions GitHub grants every App permission, contents:write included.
     expect(tokenRequestBody(init)).toEqual({
       permissions: { administration: "read", contents: "read", metadata: "read" },
     });
-    expect(values.get("app:installation-token:42:read")).toBe("installation-token");
+    await expect(kv.get("app:installation-token:42:read")).resolves.toBe("installation-token");
     expect(put).toHaveBeenCalledWith("app:installation-token:42:read", "installation-token", {
       expirationTtl: 3_300,
     });
   });
 
   it("ignores a token cached under the old all-permission key", async () => {
-    const values = new Map([["app:installation-token:42", "all-permission-token"]]);
+    const kv = memoryKv();
 
-    const kv: TestKv = {
-      get: (key) => Promise.resolve(values.get(key) ?? null),
-      put: (key, value) => {
-        values.set(key, value);
-
-        return Promise.resolve();
-      },
-      delete: () => Promise.resolve(),
-    };
+    await kv.put("app:installation-token:42", "all-permission-token");
 
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ token: "read-token", expires_at: "2030-01-01T00:00:00Z" }), {
@@ -171,15 +128,12 @@ describe("installationToken", () => {
   });
 
   it("mints catalog write tokens for one repository on every write and never stores them", async () => {
-    const put = vi.fn((_key: string, _value: string, _options?: PutOptions) => Promise.resolve());
+    const kv = memoryKv();
+    const put = vi.spyOn(kv, "put");
 
-    const kv: TestKv = {
-      // A cached read token must not stand in for a write token.
-      get: (key) =>
-        Promise.resolve(key === "app:installation-token:1:read" ? "read-only-token" : null),
-      put,
-      delete: () => Promise.resolve(),
-    };
+    // A cached read token must not stand in for a write token.
+    await kv.put("app:installation-token:1:read", "read-only-token");
+    put.mockClear();
 
     let minted = 0;
 
@@ -209,11 +163,7 @@ describe("installationToken", () => {
   it("throws InstallationUnavailableError with the installation ID on a 404", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 404 }));
 
-    const kv: TestKv = {
-      get: () => Promise.resolve(null),
-      put: () => Promise.resolve(),
-      delete: () => Promise.resolve(),
-    };
+    const kv = memoryKv();
 
     await expect(installationToken(createTestEnv(kv), 99)).rejects.toBeInstanceOf(
       InstallationUnavailableError,

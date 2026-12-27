@@ -12,6 +12,7 @@ import type {
   SaveExceptionResponse,
 } from "./contract";
 import type { AppEnv } from "../env";
+import { RESERVED_PRACTICE_ID } from "../dashboard-routes";
 import { logger } from "../logger";
 import { syncInventory } from "../inventory/sync";
 import { CatalogWriteRefusedError, commitCatalogChange } from "../github/catalog-write";
@@ -24,6 +25,7 @@ import {
   type Catalog,
   type CatalogPractice,
 } from "../practices/catalog";
+import { PracticeAlreadyExistsError } from "../practices/catalog-definition";
 import { deleteException, saveException, utcDay } from "../practices/exceptions";
 import {
   buildOverview,
@@ -32,16 +34,12 @@ import {
   buildRepoDetail,
   PracticeNotFoundError,
 } from "../practices/views";
-import { parsePractice, RepoPath } from "../practices/schema";
+import type { ConfigDocument } from "../practices/config-value";
+import { parsePractice, PracticeIdSchema, RepoPath } from "../practices/schema";
 import { getRepository, listRepositories, type StoredRepository } from "../practices/store";
-import type { WebSession } from "../web/session";
-
-const IdSchema = z
-  .string()
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)
-  .max(64);
 
 const SavePracticeSchema = z.strictObject({
+  createOnly: z.literal(true).optional(),
   yaml: z.string(),
   instructions: z.string().nullable().optional(),
   files: z.array(z.strictObject({ path: z.string(), content: z.string() })).optional(),
@@ -78,10 +76,6 @@ interface ApiEnv {
 
 type ApiIssue = NonNullable<ApiErrorResponse["issues"]>[number];
 
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-
-type JsonObject = { [key: string]: JsonValue };
-
 type ApiResponseBody =
   | ApiErrorResponse
   | OverviewResponse
@@ -106,7 +100,7 @@ function errorResponse(error: string, status: number, issues?: ApiIssue[]) {
   return json(body, status);
 }
 
-async function readJson(request: Request): Promise<JsonObject> {
+async function readJson(request: Request): Promise<ConfigDocument> {
   try {
     return z.record(z.string(), z.json()).parse(JSON.parse(await request.text()));
   } catch {
@@ -150,6 +144,13 @@ async function finishCatalogWrite(env: AppEnv, catalogSha: string): Promise<Resp
 
 async function handleSave(env: AppEnv, request: Request, practiceId: string): Promise<Response> {
   const body = SavePracticeSchema.parse(await readJson(request));
+
+  if (practiceId === RESERVED_PRACTICE_ID) {
+    return errorResponse("Practice is invalid", 400, [
+      { path: "id", message: `"${RESERVED_PRACTICE_ID}" is reserved for the new-practice page` },
+    ]);
+  }
+
   const parsed = parsePractice(body.yaml, practiceId);
 
   if (!parsed.ok) {
@@ -174,9 +175,7 @@ async function handleSave(env: AppEnv, request: Request, practiceId: string): Pr
 
   const catalogSha = await commitCatalogChange(env, {
     practiceId,
-    yaml: body.yaml,
-    instructions: body.instructions,
-    files: body.files,
+    ...body,
   });
 
   return finishCatalogWrite(env, catalogSha);
@@ -316,6 +315,10 @@ function safeFailure(error: Error): Response {
     );
   }
 
+  if (error instanceof PracticeAlreadyExistsError) {
+    return errorResponse(error.message, 409);
+  }
+
   if (error instanceof CatalogWriteRefusedError) {
     return errorResponse("Catalog write refused", 403);
   }
@@ -350,49 +353,44 @@ api.put("/repos/:owner/:name/exceptions/:practiceId", (c) =>
     c.env,
     c.req.raw,
     `${c.req.param("owner")}/${c.req.param("name")}`,
-    IdSchema.parse(c.req.param("practiceId")),
+    PracticeIdSchema.parse(c.req.param("practiceId")),
   ),
 );
 
 api.delete("/repos/:owner/:name/exceptions/:practiceId", async (c) => {
-  const practiceId = IdSchema.parse(c.req.param("practiceId"));
+  const practiceId = PracticeIdSchema.parse(c.req.param("practiceId"));
   const repo = await requireRepository(c.env, `${c.req.param("owner")}/${c.req.param("name")}`);
 
   return json({ removed: await deleteException(c.env.DB, repo.fullName, practiceId) });
 });
 
 api.get("/practices/:practiceId", async (c) => {
-  const practiceId = IdSchema.parse(c.req.param("practiceId"));
+  const practiceId = PracticeIdSchema.parse(c.req.param("practiceId"));
 
   return json(await buildPracticeDetail(c.env, practiceId));
 });
 
 api.put("/practices/:practiceId", (c) =>
-  handleSave(c.env, c.req.raw, IdSchema.parse(c.req.param("practiceId"))),
+  handleSave(c.env, c.req.raw, PracticeIdSchema.parse(c.req.param("practiceId"))),
 );
 
 api.delete("/practices/:practiceId", (c) =>
-  handleDelete(c.env, IdSchema.parse(c.req.param("practiceId"))),
+  handleDelete(c.env, PracticeIdSchema.parse(c.req.param("practiceId"))),
 );
 
 api.post("/practices/:practiceId/reset", (c) =>
-  handleReset(c.env, IdSchema.parse(c.req.param("practiceId"))),
+  handleReset(c.env, PracticeIdSchema.parse(c.req.param("practiceId"))),
 );
 
 api.post("/refresh", (c) => handleRefresh(c.env, c.req.raw));
 
-export async function apiHandler(
-  request: Request,
-  env: AppEnv,
-  _session: WebSession,
-  ctx: ExecutionContext,
-): Promise<Response> {
+export async function apiHandler(request: Request, env: AppEnv): Promise<Response> {
   if (env.PREVIEW_READ_ONLY === "true" && request.method !== "GET" && request.method !== "HEAD") {
     return errorResponse("Preview is read-only", 403);
   }
 
   try {
-    return await api.fetch(request, env, ctx);
+    return await api.fetch(request, env);
   } catch (error) {
     // Hono's onError handles Error instances; keep non-Error throws behind the same safe response.
     return safeFailure(error instanceof Error ? error : new Error("Dashboard API unavailable"));

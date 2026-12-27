@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { CheckOutcome } from "./checks/result";
 import { joinPath } from "./lint-config";
-import { readConfigFile } from "./repository-files";
+import { readConfigFile, unreadableOutcome } from "./repository-files";
 import type { Check } from "./schema";
 import type { RepoSnapshot } from "./snapshot";
 
@@ -97,11 +97,7 @@ export function inspectLocalCli(check: LocalCliCheck, snapshot: RepoSnapshot): C
   const file = readConfigFile(snapshot, path, "json");
 
   if (file.status !== "available") {
-    return {
-      state: file.status === "missing" ? "fail" : "unknown",
-      path,
-      detail: file.status === "missing" ? "The package manifest is missing." : file.detail,
-    };
+    return unreadableOutcome(file, path, "The package manifest is missing.");
   }
 
   const manifest = Manifest.safeParse(file.value);

@@ -1,13 +1,8 @@
-import type { CSSProperties } from "react";
 import type { OverviewResponse, PracticeSummary } from "../../api/contract";
 import { STATE_WORDS, plural } from "../format";
 import { cellState, repoGaps, type RepoTally } from "../model";
 import { linkHandler, paths } from "../router";
 import { StateMark } from "./state-mark";
-
-interface RepoGridStyle extends CSSProperties {
-  "--practices": number;
-}
 
 interface RepoListProps {
   overview: OverviewResponse;
@@ -84,10 +79,8 @@ function RepoNote({ overview, tally }: RepoNoteProps) {
  * strip with one mark per practice in the same order as the practice list.
  */
 export function RepoList({ overview, practices, groups, selected, highlight }: RepoListProps) {
-  const style: RepoGridStyle = { "--practices": practices.length };
-
   return (
-    <div className="repo-groups" style={style}>
+    <div className="repo-groups">
       {groups.map((group) => (
         <section key={group.owner} className="owner" aria-labelledby={`owner-${group.owner}`}>
           <h2 id={`owner-${group.owner}`} className="owner-head">

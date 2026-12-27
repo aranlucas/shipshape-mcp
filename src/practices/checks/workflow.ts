@@ -12,10 +12,6 @@ interface WorkflowResult extends WorkflowInspection {
 }
 
 export function inspectWorkflows(check: WorkflowCheck, snapshot: RepoSnapshot): CheckOutcome {
-  const workflowPaths = snapshot.tree?.paths
-    ? [...snapshot.tree.paths].filter(isWorkflowPath).toSorted()
-    : [];
-
   if (!snapshot.tree) {
     return {
       state: "unknown",
@@ -26,6 +22,8 @@ export function inspectWorkflows(check: WorkflowCheck, snapshot: RepoSnapshot): 
   if (snapshot.tree.truncated) {
     return { state: "unknown", detail: "The repository tree was truncated." };
   }
+
+  const workflowPaths = [...snapshot.tree.paths].filter(isWorkflowPath).toSorted();
 
   if (!workflowPaths.length) {
     return {

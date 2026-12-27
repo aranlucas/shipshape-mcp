@@ -1,14 +1,13 @@
 // @vitest-environment happy-dom
-import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { createElement } from "react";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import type { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogWriteResponse } from "@/api/contract";
 import { api, ApiError } from "@/ui/api";
-import { App } from "@/ui/app";
 import { createStore, overview, practiceDetail } from "@/ui/dev/fixtures";
-import { createQueryClient, practiceQuery } from "@/ui/queries";
+import { practiceQuery } from "@/ui/queries";
 import { navigate } from "@/ui/router";
+import { flushQueries, mount as mountDashboard, setUpDashboard } from "./dashboard";
 
 const PRACTICE_ID = "husky-lint-staged";
 
@@ -17,21 +16,7 @@ let client: QueryClient;
 let container: HTMLDivElement;
 
 beforeEach(() => {
-  vi.useFakeTimers();
-  vi.stubGlobal("reportError", vi.fn());
-  client = createQueryClient();
-  vi.spyOn(api, "priorities").mockResolvedValue({
-    catalog: { sha: null, loadedAt: null },
-    actions: [],
-    remaining: 0,
-    unknown: [],
-    accepted: [],
-    notNeeded: [],
-    unchecked: 0,
-    excluded: 0,
-  });
-  container = document.createElement("div");
-  document.body.replaceChildren(container);
+  ({ client, container } = setUpDashboard());
   window.history.replaceState(null, "", `/app/practices/${PRACTICE_ID}`);
   const store = createStore();
   vi.spyOn(api, "overview").mockImplementation(() => Promise.resolve(overview(store)));
@@ -55,19 +40,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function flushQueries() {
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(1);
-  });
-}
-
-async function mount() {
-  render(
-    createElement(QueryClientProvider, { client }, createElement(App, { login: "aranlucas" })),
-    { container },
-  );
-  await flushQueries();
-  await flushQueries();
+function mount() {
+  return mountDashboard({ client, container });
 }
 
 function yamlArea(): HTMLTextAreaElement {
@@ -200,6 +174,21 @@ describe("practice editor queries and mutations", () => {
     expect(yamlArea().value).toBe("id: new-practice\n");
   });
 
+  it("refuses a new practice whose id is reserved or already exists", async () => {
+    window.history.replaceState(null, "", "/app/practices/new");
+
+    const save = vi.spyOn(api, "savePractice").mockResolvedValue({ catalogSha: "b".repeat(40) });
+
+    await mount();
+    editYaml("id: new\n");
+    await clickButton("Add practice");
+    expect(container.textContent).toContain("reserved");
+    editYaml(`id: ${PRACTICE_ID}\n`);
+    await clickButton("Add practice");
+    expect(container.textContent).toContain("already exists");
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it.each(["id: new-practice # explanation\n", '"id": new-practice\n'])(
     "creates a practice using a valid YAML ID (%s)",
     async (yaml) => {
@@ -212,7 +201,10 @@ describe("practice editor queries and mutations", () => {
       await mount();
       editYaml(yaml);
       await clickButton("Add practice");
-      expect(save).toHaveBeenCalledWith("new-practice", expect.objectContaining({ yaml }));
+      expect(save).toHaveBeenCalledWith(
+        "new-practice",
+        expect.objectContaining({ yaml, createOnly: true }),
+      );
     },
   );
 
@@ -319,5 +311,51 @@ describe("practice editor queries and mutations", () => {
     expect(reset).toHaveBeenCalledWith(PRACTICE_ID);
     expect(window.location.pathname).toBe(`/app/practices/${PRACTICE_ID}`);
     expect(api.practice).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns to practice.yml when discarding removes the selected file", async () => {
+    await mount();
+    const field = () => container.querySelector("textarea");
+
+    const input = container.querySelector<HTMLInputElement>(
+      'input[placeholder=".github/dependabot.yml"]',
+    );
+
+    if (!input) {
+      throw new Error("Missing new file input");
+    }
+
+    fireEvent.input(input, { target: { value: "zz.yml" } });
+    await clickButton("Add file");
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+      "zz.yml",
+    );
+    await clickButton("Discard changes");
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+      "practice.yml",
+    );
+    expect(field()?.value).toContain("id: ");
+  });
+
+  it("treats a leading slash as the same file path when adding files", async () => {
+    await mount();
+
+    const input = container.querySelector<HTMLInputElement>(
+      'input[placeholder=".github/dependabot.yml"]',
+    );
+
+    const add = () =>
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "Add file");
+
+    if (!input) {
+      throw new Error("Missing new file input");
+    }
+
+    fireEvent.input(input, { target: { value: "a.yml" } });
+    await clickButton("Add file");
+    fireEvent.input(input, { target: { value: "/a.yml" } });
+    expect(add()?.disabled).toBe(true);
+    fireEvent.input(input, { target: { value: "/" } });
+    expect(add()?.disabled).toBe(true);
   });
 });

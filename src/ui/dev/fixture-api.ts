@@ -31,13 +31,10 @@ function error(
   message: string,
   issues?: ApiErrorResponse["issues"],
 ): FixtureResult {
-  const payload: ApiErrorResponse = { error: message };
+  // JSON serialization drops an undefined issues key.
+  const body: ApiErrorResponse = { error: message, issues };
 
-  if (issues) {
-    payload.issues = issues;
-  }
-
-  return { status, body: payload };
+  return { status, body };
 }
 
 /** Mirrors the /app/api routes closely enough to build the UI against. */
@@ -142,6 +139,16 @@ export function handleFixtureRequest(method: string, url: string, body: string):
 
       const index = store.practices.findIndex((item) => item.summary.id === id);
       const previous = store.practices[index];
+
+      if (
+        request.createOnly &&
+        (previous || store.disabled.some((item) => item.summary.id === id))
+      ) {
+        return error(
+          409,
+          `A practice with the id ${id} already exists. Open it to edit, or choose another id.`,
+        );
+      }
 
       const saved = practiceSeed({
         id,

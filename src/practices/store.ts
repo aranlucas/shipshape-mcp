@@ -64,7 +64,6 @@ interface RepositoryRow {
   default_branch: string;
   pushed_at: string | null;
   html_url: string;
-  synced_at: string;
 }
 
 function fromRow(row: RepositoryRow): StoredRepository {
@@ -165,7 +164,7 @@ export async function listRepositories(db: D1Database): Promise<StoredRepository
   const result = await db
     .prepare(
       `SELECT full_name, owner, name, installation_id, private, archived, fork, language,
-              default_branch, pushed_at, html_url, synced_at
+              default_branch, pushed_at, html_url
        FROM repositories ORDER BY full_name`,
     )
     .all<RepositoryRow>();
@@ -180,7 +179,7 @@ export async function getRepository(
   const row = await db
     .prepare(
       `SELECT full_name, owner, name, installation_id, private, archived, fork, language,
-              default_branch, pushed_at, html_url, synced_at
+              default_branch, pushed_at, html_url
        FROM repositories WHERE full_name = ? COLLATE NOCASE`,
     )
     .bind(fullName)
@@ -400,23 +399,15 @@ export async function writeResults(
   );
 }
 
-export async function readResults(db: D1Database, repo?: string): Promise<StoredResult[]> {
-  const result = repo
-    ? await db
-        .prepare(
-          `SELECT repo_full_name, practice_id, state, failing, unknown, checks_json,
-                  head_sha, catalog_sha, checked_at, retrying, evaluation_key
-           FROM results WHERE repo_full_name = ? ORDER BY practice_id`,
-        )
-        .bind(repo)
-        .all<ResultRow>()
-    : await db
-        .prepare(
-          `SELECT repo_full_name, practice_id, state, failing, unknown, checks_json,
-                  head_sha, catalog_sha, checked_at, retrying, evaluation_key
-           FROM results ORDER BY repo_full_name, practice_id`,
-        )
-        .all<ResultRow>();
+export async function readResults(db: D1Database, repo: string): Promise<StoredResult[]> {
+  const result = await db
+    .prepare(
+      `SELECT repo_full_name, practice_id, state, failing, unknown, checks_json,
+              head_sha, catalog_sha, checked_at, retrying, evaluation_key
+       FROM results WHERE repo_full_name = ? ORDER BY practice_id`,
+    )
+    .bind(repo)
+    .all<ResultRow>();
 
   return result.results.map(resultFromRow);
 }
@@ -463,7 +454,7 @@ export async function readAttentionResults(
   return results.map(resultFromRow);
 }
 
-const unknownCheck = (detail: string): CheckResult => ({
+export const unknownCheck = (detail: string): CheckResult => ({
   type: "evaluation",
   label: "Evaluation availability",
   state: "unknown",

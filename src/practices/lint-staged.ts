@@ -2,7 +2,8 @@ import { z } from "zod";
 import type { RepoSnapshot } from "./snapshot";
 import { inspectCommand } from "./hook-command";
 import { parseYaml } from "./yaml";
-import { readTextFile } from "./repository-files";
+import type { CheckOutcome } from "./checks/result";
+import { readTextFile, unreadableOutcome } from "./repository-files";
 
 const Commands = z.union([z.string().trim().min(1), z.array(z.string().trim().min(1)).min(1)]);
 
@@ -25,28 +26,17 @@ export const LINT_STAGED_CONFIG_NAMES = [
   ]),
 ];
 
-interface Inspection {
-  state: "pass" | "fail" | "unknown";
-  path: string;
-  detail: string;
-}
-
-type FileRead = { text: string } | { inspection: Inspection };
+type FileRead = { text: string } | { inspection: CheckOutcome };
 
 function readFile(snapshot: RepoSnapshot, path: string): FileRead {
   const file = readTextFile(snapshot, path);
 
-  switch (file.status) {
-    case "available":
-      return { text: file.value };
-    case "missing":
-      return { inspection: { state: "fail", path, detail: `${path} is missing.` } };
-    case "unavailable":
-      return { inspection: { state: "unknown", path, detail: file.detail } };
-  }
+  return file.status === "available"
+    ? { text: file.value }
+    : { inspection: unreadableOutcome(file, path, `${path} is missing.`) };
 }
 
-function inspectHook(hook: string, scripts: Readonly<Record<string, string>>): Inspection {
+function inspectHook(hook: string, scripts: Readonly<Record<string, string>>): CheckOutcome {
   const invocation = inspectCommand(hook, "lint-staged", scripts, true);
 
   return {
@@ -62,7 +52,7 @@ function inspectHook(hook: string, scripts: Readonly<Record<string, string>>): I
 function inspectTasks(
   snapshot: RepoSnapshot,
   inline: z.infer<typeof Manifest>["lint-staged"],
-): Inspection | null {
+): CheckOutcome | null {
   const candidates = LINT_STAGED_CONFIG_NAMES.filter((path) => snapshot.tree?.paths.has(path));
 
   if (
@@ -133,7 +123,7 @@ function inspectTasks(
   return null;
 }
 
-export function inspectLintStaged(snapshot: RepoSnapshot): Inspection {
+export function inspectLintStaged(snapshot: RepoSnapshot): CheckOutcome {
   const path = "package.json";
   const file = readFile(snapshot, path);
 

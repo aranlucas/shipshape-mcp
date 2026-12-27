@@ -1,24 +1,13 @@
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { GITHUB_API_VERSION } from "../config";
+import { encodeBase64Url as base64Url } from "../oauth-security";
 import { InstallationTokenRequestError } from "./installation-token-error";
 import { createGitHubOctokit, type GitHubClientOptions, type GitHubOctokit } from "./client";
 
 const encoder = new TextEncoder();
 
 const tokenSchema = z.object({ token: z.string(), expires_at: z.iso.datetime() });
-
-const base64Url = (input: string | ArrayBuffer | Uint8Array) => {
-  const bytes =
-    input instanceof Uint8Array || input instanceof ArrayBuffer
-      ? new Uint8Array(input)
-      : encoder.encode(input);
-
-  return btoa(String.fromCodePoint(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll(/=+$/gu, "");
-};
 
 export class InstallationUnavailableError extends Error {
   constructor(public readonly installationId: number) {
@@ -53,10 +42,10 @@ export async function createAppJwt(
     ["sign"],
   );
 
-  const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const header = base64Url(encoder.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
 
   const payload = base64Url(
-    JSON.stringify({ iss: appId, iat: nowSeconds - 60, exp: nowSeconds + 540 }),
+    encoder.encode(JSON.stringify({ iss: appId, iat: nowSeconds - 60, exp: nowSeconds + 540 })),
   );
 
   const signature = await crypto.subtle.sign(
@@ -68,10 +57,7 @@ export async function createAppJwt(
   return `${header}.${payload}.${base64Url(signature)}`;
 }
 
-type InstallationTokenEnv = Pick<
-  AppEnv,
-  "OAUTH_KV" | "GITHUB_APP_ID" | "GITHUB_APP_PRIVATE_KEY" | "GITHUB_API_VERSION"
->;
+type InstallationTokenEnv = Pick<AppEnv, "OAUTH_KV" | "GITHUB_APP_ID" | "GITHUB_APP_PRIVATE_KEY">;
 
 /**
  * What a token may do. GitHub enforces it: without `permissions`, a token gets every
@@ -122,7 +108,7 @@ export async function installationToken(
           Accept: "application/vnd.github+json",
           "Content-Type": "application/json",
           "User-Agent": "shipshape-mcp",
-          "X-GitHub-Api-Version": env.GITHUB_API_VERSION ?? GITHUB_API_VERSION,
+          "X-GitHub-Api-Version": GITHUB_API_VERSION,
         },
         body: JSON.stringify(tokenRequestBody(access)),
       },

@@ -1,17 +1,12 @@
 import { beforeEach } from "vitest";
-import { applyD1Migrations, env } from "cloudflare:test";
+import { applyD1Migrations, env, type D1Migration } from "cloudflare:test";
 
 interface TestEnv extends Cloudflare.Env {
-  TEST_MIGRATIONS: string;
+  TEST_MIGRATIONS: D1Migration[];
 }
 
-// SAFETY: TEST_MIGRATIONS is always configured as JSON by vitest.config.ts.
-const migrations = (env as TestEnv).TEST_MIGRATIONS;
-
-// SAFETY: the configured JSON is produced by readD1Migrations and matches D1Migration[].
-const parsed = JSON.parse(migrations) as Parameters<typeof applyD1Migrations>[1];
-
-await applyD1Migrations(env.DB, parsed);
+// SAFETY: vitest.config.ts passes the readD1Migrations result as the TEST_MIGRATIONS binding.
+await applyD1Migrations(env.DB, (env as TestEnv).TEST_MIGRATIONS);
 
 // Keep cleanup independent of a test's deliberate DB.prepare failure injection.
 const prepare = env.DB.prepare.bind(env.DB);

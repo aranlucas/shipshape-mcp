@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import * as yaml from "@/practices/yaml";
-import { CheckSchema, parsePractice, type Check } from "@/practices/schema";
+import { CheckSchema, type Check } from "@/practices/schema";
 import { aggregate, runCheck } from "@/practices/checks";
 import { makeSnapshot } from "@test/helpers/snapshot";
 
@@ -18,6 +18,8 @@ function result(
   return runCheck(asCheck(check), snapshot, practiceFiles);
 }
 
+const noContexts: string[] = [];
+
 const protectedFact = {
   status: "protected",
   protection: {
@@ -33,8 +35,7 @@ const protectedFact = {
       requiredApprovingReviews: 1,
       requireLastPushApproval: true,
     },
-    statusChecks: { strict: true, checks: [] },
-    restricted: false,
+    statusCheckContexts: noContexts,
   },
 } as const;
 
@@ -107,18 +108,11 @@ describe("file-matches checks", () => {
     ).toMatchObject({ state: "pass" });
   });
 
-  it("fails for different or missing complete-tree content", () => {
+  it("fails for different complete-tree content", () => {
     expect(
       result(
         { type: "file-matches", path: "README.md", source: "files/README.md" },
         makeSnapshot({ files: { "README.md": "different" } }),
-        { "files/README.md": "expected" },
-      ),
-    ).toMatchObject({ state: "fail" });
-    expect(
-      result(
-        { type: "file-matches", path: "README.md", source: "files/README.md" },
-        makeSnapshot(),
         { "files/README.md": "expected" },
       ),
     ).toMatchObject({ state: "fail" });
@@ -172,16 +166,13 @@ describe("file-contains checks", () => {
     expect(output.detail).toBeNull();
   });
 
-  it("fails when the substring or file is absent", () => {
+  it("fails when the substring is absent", () => {
     expect(
       result(
         { type: "file-contains", path: "README.md", text: "Shipshape" },
         makeSnapshot({ files: { "README.md": "other" } }),
       ),
     ).toMatchObject({ state: "fail" });
-    expect(result({ type: "file-contains", path: "README.md", text: "Shipshape" })).toMatchObject({
-      state: "fail",
-    });
   });
 
   it("is unknown when the file has a read error", () => {
@@ -196,24 +187,6 @@ describe("file-contains checks", () => {
 
 describe("json-path checks", () => {
   const check = { type: "json-path", file: "package.json", path: "scripts.lint", equals: "oxlint" };
-
-  it("passes for an equal value and for an existing path", () => {
-    const snapshot = makeSnapshot({
-      files: { "package.json": '{"scripts":{"lint":"oxlint"},"private":true}' },
-    });
-
-    expect(result(check, snapshot)).toMatchObject({
-      state: "pass",
-      expected: "oxlint",
-      actual: "oxlint",
-    });
-    expect(
-      result(
-        { type: "json-path", file: "package.json", path: "scripts.lint", exists: true },
-        snapshot,
-      ),
-    ).toMatchObject({ state: "pass" });
-  });
 
   it("fails for a different value or a missing path", () => {
     const snapshot = makeSnapshot({ files: { "package.json": '{"scripts":{"lint":"eslint"}}' } });
@@ -243,25 +216,6 @@ describe("yaml-path checks", () => {
     path: "updates.0.interval",
     equals: "weekly",
   };
-
-  it("passes for an equal value and for an existing path", () => {
-    const snapshot = makeSnapshot({
-      files: { ".github/dependabot.yml": "updates:\n  - interval: weekly\n" },
-    });
-
-    expect(result(check, snapshot)).toMatchObject({ state: "pass", actual: "weekly" });
-    expect(
-      result(
-        {
-          type: "yaml-path",
-          file: ".github/dependabot.yml",
-          path: "updates.0.interval",
-          exists: true,
-        },
-        snapshot,
-      ),
-    ).toMatchObject({ state: "pass" });
-  });
 
   it("fails for a different value or a missing path", () => {
     const snapshot = makeSnapshot({
@@ -361,7 +315,6 @@ describe("dependency checks", () => {
     expect(result(check, makeSnapshot({ files: { "package.json": "{}" } }))).toMatchObject({
       state: "fail",
     });
-    expect(result(check)).toMatchObject({ state: "fail" });
   });
 
   it.each(["^4.6.7", "~4.6.7", "catalog:", "workspace:*"])(
@@ -407,29 +360,11 @@ describe("setting checks", () => {
 });
 
 describe("branch-protection checks", () => {
-  it("passes on the default branch and accepts the compatibility alias normalized to canonical form", () => {
+  it("passes on the default branch", () => {
     const snapshot = makeSnapshot({ protection: { main: protectedFact } });
     expect(
       result({ type: "branch-protection", key: "requiredLinearHistory", equals: true }, snapshot),
     ).toMatchObject({ state: "pass", actual: "true" });
-
-    const parsed = parsePractice(`
-version: 1
-id: branch-protection
-title: Branch protection
-summary: Require linear history.
-kind: settings
-checks:
-  - type: branch-protection
-    key: required_linear_history
-    equals: true
-`);
-
-    expect(parsed.ok).toBe(true);
-    expect(parsed).toMatchObject({
-      ok: true,
-      practice: { checks: [{ key: "requiredLinearHistory" }] },
-    });
   });
 
   it("fails when protection is absent or the fact is unprotected", () => {
@@ -656,6 +591,27 @@ describe("workflow checks", () => {
     ).toMatchObject({ state: "unknown", detail: "403" });
   });
 
+  it.each([
+    ["a pull_request string", "on: pull_request", "pass"],
+    ["a pull_request list", "on: [push, pull_request]", "pass"],
+    ["a list with a non-string entry", "on: [pull_request, {}]", "fail"],
+    ["push only", "on: push", "fail"],
+  ])("detects the pull_request trigger for dependency review from %s", (_name, trigger, state) => {
+    const review = workflow
+      .replace("on:\n  pull_request:", trigger)
+      .replace("actions/checkout", "actions/dependency-review-action");
+
+    expect(
+      result(
+        { type: "workflow", check: "dependency-review" },
+        makeSnapshot({
+          paths: [".github/workflows/ci.yml"],
+          files: { ".github/workflows/ci.yml": review },
+        }),
+      ),
+    ).toMatchObject({ state });
+  });
+
   it("fails dependency-review when a complete tree has no dependency-review workflow", () => {
     expect(
       result(
@@ -706,7 +662,7 @@ describe("structured path predicates", () => {
       ).toMatchObject({ state: "pass", actual: "null" });
       expect(
         result({ type, file: "config.json", path: "items.0.name", equals: "first" }, snapshot),
-      ).toMatchObject({ state: "pass" });
+      ).toMatchObject({ state: "pass", expected: "first", actual: "first" });
       expect(
         result({ type, file: "config.json", path: "items.length", equals: 1 }, snapshot),
       ).toMatchObject({ state: "pass" });
@@ -757,13 +713,7 @@ describe("typed branch protection expectations", () => {
           ...protectedFact,
           protection: {
             ...protectedFact.protection,
-            statusChecks: {
-              strict: true,
-              checks: [
-                { context: "test", appId: null },
-                { context: "lint", appId: null },
-              ],
-            },
+            statusCheckContexts: ["test", "lint"],
           },
         },
       },

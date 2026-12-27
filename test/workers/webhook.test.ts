@@ -1,5 +1,7 @@
+import { createHmac } from "node:crypto";
 import { queueSendResponse } from "@test/helpers/queue";
-import type { JsonValue } from "@test/helpers/json";
+import { jsonResponse, type JsonValue } from "@test/helpers/json";
+import { repositoryNamed } from "@test/helpers/snapshot";
 import {
   createExecutionContext,
   createMessageBatch,
@@ -11,7 +13,7 @@ import { beforeEach, describe, expect, it, vi, type MockInstance } from "vitest"
 import type { AppEnv, WebhookMessage } from "@/env";
 import worker from "@/index";
 import { handleWebhookQueue } from "@/github/events";
-import { upsertRepositories, writeCatalog, type StoredRepository } from "@/practices/store";
+import { upsertRepositories, writeCatalog } from "@/practices/store";
 
 // SAFETY: cloudflare:test supplies the configured Worker bindings used by webhook ingestion.
 const appEnv = env as AppEnv;
@@ -20,60 +22,18 @@ let ingressSend: MockInstance<AppEnv["WEBHOOKS"]["send"]>;
 
 const origin = "https://shipshape-mcp.aranlucas.workers.dev";
 
-function repository(fullName: string, installationId: number): StoredRepository {
-  const [owner, name] = fullName.split("/");
-
-  return {
-    fullName,
-    owner: owner ?? "owner",
-    name: name ?? "repo",
-    installationId,
-    private: false,
-    archived: false,
-    fork: false,
-    language: "TypeScript",
-    defaultBranch: "main",
-    pushedAt: "2026-10-15T12:00:00Z",
-    url: `https://github.com/${fullName}`,
-  };
-}
-
-function jsonResponse(url: URL, body: JsonValue, status = 200): Response {
-  const result = Response.json(body, { status });
-  Object.defineProperty(result, "url", { value: url.toString() });
-
-  return result;
-}
-
-async function signature(body: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(appEnv.GITHUB_WEBHOOK_SECRET),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-
-  const digest = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
-
-  return `sha256=${Buffer.from(digest).toString("hex")}`;
+function signature(body: string): string {
+  return `sha256=${createHmac("sha256", appEnv.GITHUB_WEBHOOK_SECRET).update(body).digest("hex")}`;
 }
 
 function queueSpies() {
-  const queue = appEnv.EVALUATIONS;
-  const send = vi.spyOn(queue, "send").mockResolvedValue(queueSendResponse);
-  const sendBatch = vi.spyOn(queue, "sendBatch").mockResolvedValue(queueSendResponse);
+  const sendBatch = vi.spyOn(appEnv.EVALUATIONS, "sendBatch").mockResolvedValue(queueSendResponse);
 
   return {
-    send,
-    sendBatch,
     messages: () =>
-      [
-        ...send.mock.calls.map(([body]) => body),
-        ...sendBatch.mock.calls.flatMap(([messages]) =>
-          [...messages].map((message) => message.body),
-        ),
-      ].map(({ jobId: _jobId, ...body }) => body),
+      sendBatch.mock.calls
+        .flatMap(([messages]) => [...messages].map((message) => message.body))
+        .map(({ jobId: _jobId, ...body }) => body),
   };
 }
 
@@ -91,7 +51,7 @@ async function dispatch(
   });
 
   if (signed) {
-    headers.set("x-hub-signature-256", await signature(body));
+    headers.set("x-hub-signature-256", signature(body));
   }
 
   const sentBefore = ingressSend.mock.calls.length;
@@ -128,6 +88,47 @@ async function dispatch(
   return result;
 }
 
+const demoInventoryRepository = {
+  id: 1,
+  name: "demo",
+  full_name: "aranlucas/demo",
+  private: false,
+  html_url: "https://github.com/aranlucas/demo",
+  default_branch: "main",
+  archived: false,
+  fork: false,
+  pushed_at: "2026-10-15T12:00:00Z",
+  language: "TypeScript",
+};
+
+/** Serves one installation whose repository list is `repositories`. */
+function installationInventoryFetch(repositories: JsonValue[]) {
+  return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+
+    if (request.method === "POST" && url.pathname === "/app/installations/1/access_tokens") {
+      return Promise.resolve(
+        jsonResponse(url, { token: "installation-token", expires_at: "2030-01-01T00:00:00Z" }),
+      );
+    }
+
+    if (url.pathname === "/app/installations") {
+      return Promise.resolve(
+        jsonResponse(url, [{ id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } }]),
+      );
+    }
+
+    if (url.pathname === "/installation/repositories") {
+      return Promise.resolve(jsonResponse(url, { total_count: repositories.length, repositories }));
+    }
+
+    return Promise.resolve(
+      jsonResponse(url, { message: `Unexpected ${url.pathname}` }, { status: 404 }),
+    );
+  });
+}
+
 async function clearData(): Promise<void> {
   await appEnv.DB.batch([
     appEnv.DB.prepare("DELETE FROM catalog"),
@@ -159,7 +160,9 @@ function catalogFetch(catalogSha: string) {
       return Promise.resolve(jsonResponse(url, { truncated: false, tree: [] }));
     }
 
-    return Promise.resolve(jsonResponse(url, { message: `Unexpected ${url.pathname}` }, 404));
+    return Promise.resolve(
+      jsonResponse(url, { message: `Unexpected ${url.pathname}` }, { status: 404 }),
+    );
   });
 }
 
@@ -245,7 +248,7 @@ describe("GitHub webhook Worker seam", () => {
   it("reloads the catalog and enqueues every repository for a catalog push", async () => {
     await upsertRepositories(
       appEnv.DB,
-      [repository("aranlucas/practices", 1), repository("aranlucas/demo", 1)],
+      [repositoryNamed("aranlucas/practices", 1), repositoryNamed("aranlucas/demo", 1)],
       new Date().toISOString(),
     );
     const catalogSha = "c".repeat(40);
@@ -278,7 +281,7 @@ describe("GitHub webhook Worker seam", () => {
   it("persists a catalog refresh intent even when the commit is already loaded", async () => {
     await upsertRepositories(
       appEnv.DB,
-      [repository("aranlucas/practices", 1), repository("aranlucas/demo", 1)],
+      [repositoryNamed("aranlucas/practices", 1), repositoryNamed("aranlucas/demo", 1)],
       new Date().toISOString(),
     );
     const catalogSha = "c".repeat(40);
@@ -404,52 +407,11 @@ describe("GitHub webhook Worker seam", () => {
   it("enqueues a repository event even when inventory fields are unchanged", async () => {
     await upsertRepositories(
       appEnv.DB,
-      [repository("aranlucas/demo", 1)],
+      [repositoryNamed("aranlucas/demo", 1)],
       new Date().toISOString(),
     );
 
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init);
-      const url = new URL(request.url);
-
-      if (request.method === "POST" && url.pathname === "/app/installations/1/access_tokens") {
-        return Promise.resolve(
-          jsonResponse(url, { token: "installation-token", expires_at: "2030-01-01T00:00:00Z" }),
-        );
-      }
-
-      if (url.pathname === "/app/installations") {
-        return Promise.resolve(
-          jsonResponse(url, [
-            { id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } },
-          ]),
-        );
-      }
-
-      if (url.pathname === "/installation/repositories") {
-        return Promise.resolve(
-          jsonResponse(url, {
-            total_count: 1,
-            repositories: [
-              {
-                id: 1,
-                name: "demo",
-                full_name: "aranlucas/demo",
-                private: false,
-                html_url: "https://github.com/aranlucas/demo",
-                default_branch: "main",
-                archived: false,
-                fork: false,
-                pushed_at: "2026-10-15T12:00:00Z",
-                language: "TypeScript",
-              },
-            ],
-          }),
-        );
-      }
-
-      return Promise.resolve(jsonResponse(url, { message: `Unexpected ${url.pathname}` }, 404));
-    });
+    const fetchMock = installationInventoryFetch([demoInventoryRepository]);
 
     vi.stubGlobal("fetch", fetchMock);
     const spies = queueSpies();
@@ -468,34 +430,11 @@ describe("GitHub webhook Worker seam", () => {
   it("does not enqueue a repository removed by a successful inventory refresh", async () => {
     await upsertRepositories(
       appEnv.DB,
-      [repository("aranlucas/demo", 1)],
+      [repositoryNamed("aranlucas/demo", 1)],
       new Date().toISOString(),
     );
 
-    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init);
-      const url = new URL(request.url);
-
-      if (request.method === "POST" && url.pathname === "/app/installations/1/access_tokens") {
-        return Promise.resolve(
-          jsonResponse(url, { token: "installation-token", expires_at: "2030-01-01T00:00:00Z" }),
-        );
-      }
-
-      if (url.pathname === "/app/installations") {
-        return Promise.resolve(
-          jsonResponse(url, [
-            { id: 1, account: { id: 6351530, login: "aranlucas", type: "User" } },
-          ]),
-        );
-      }
-
-      if (url.pathname === "/installation/repositories") {
-        return Promise.resolve(jsonResponse(url, { total_count: 0, repositories: [] }));
-      }
-
-      return Promise.resolve(jsonResponse(url, { message: `Unexpected ${url.pathname}` }, 404));
-    });
+    const fetchMock = installationInventoryFetch([]);
 
     vi.stubGlobal("fetch", fetchMock);
     const spies = queueSpies();

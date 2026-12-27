@@ -20,20 +20,16 @@ describe("Oxforge lint config helpers", () => {
       extends: ["./node_modules/@aranlucas/oxforge/configs/recommended.json"],
     });
 
-    const graph = inspectLintConfig(files, "config0.json", true);
-    expect(graph.paths).toHaveLength(9);
+    const graph = inspectLintConfig(files, "config0.json");
     expect(graph.preset).toBe(true);
     expect(graph.uncertain).toBe(false);
 
-    const limited = inspectLintConfig(files, "config0.json", true, new Set(), { remaining: 3 });
+    const limited = inspectLintConfig(files, "config0.json", new Set(), { remaining: 3 });
     expect(limited.uncertain).toBe(true);
-    expect(limited.paths.length).toBeLessThanOrEqual(3);
   });
 
-  it("keeps missing and malformed configs uncertain", () => {
-    expect(inspectLintConfig({}, "missing.json", false, new Set()).uncertain).toBe(true);
-    expect(inspectLintConfig({ "config.json": "{broken" }, "config.json", true).uncertain).toBe(
-      true,
-    );
+  it("reports absent configs as missing and keeps malformed configs uncertain", () => {
+    expect(inspectLintConfig({}, "missing.json").missing).toBe(true);
+    expect(inspectLintConfig({ "config.json": "{broken" }, "config.json").uncertain).toBe(true);
   });
 });

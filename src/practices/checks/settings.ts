@@ -81,8 +81,7 @@ function protectionState(fact: KnownProtectionFact): ProtectionState {
     allowDeletions: true,
     requiredConversationResolution: false,
     reviews: null,
-    statusChecks: null,
-    restricted: false,
+    statusCheckContexts: [],
   };
 }
 
@@ -112,7 +111,7 @@ export function inspectBranchProtection(
     }
 
     case "requiredStatusChecks": {
-      const actual = protection.statusChecks?.checks.map((item) => item.context) ?? [];
+      const actual = protection.statusCheckContexts;
       const expectedContexts = new Set(check.equals);
       const actualContexts = new Set(actual);
 

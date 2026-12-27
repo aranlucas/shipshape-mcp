@@ -39,6 +39,20 @@ describe("CI test script", () => {
     expect(evaluate(job(command))).toMatchObject({ state: "pass", path: CI_WORKFLOW_PATH });
   });
 
+  it("does not count bun's built-in runner as the package test script", () => {
+    // `bun test` ignores scripts.test ("vitest run"); only `bun run test` runs it.
+    expect(evaluate(job("bun test")).state).toBe("fail");
+    expect(evaluate(job("bun run test")).state).toBe("pass");
+    expect(
+      evaluate(job("bun test"), {
+        files: {
+          "package.json": JSON.stringify({ scripts: { test: "bun test" } }),
+          [CI_WORKFLOW_PATH]: stringify({ jobs: job("bun test") }),
+        },
+      }).state,
+    ).toBe("pass");
+  });
+
   it("finds tests in parallel steps and additional jobs", () => {
     expect(
       evaluate({

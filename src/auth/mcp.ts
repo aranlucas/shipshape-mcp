@@ -114,7 +114,6 @@ export async function protectedMcp(request: Request, env: AppEnv, ctx: Execution
       return createMcpHandler(() => createPracticesServer(env), {
         route: "/mcp",
         legacy: "stateless",
-        authContext: { props: identity.identity },
         allowedHostnames: [resourceUrl.hostname],
         allowedOriginHostnames: allowedOrigins.map((allowed) => new URL(allowed).hostname),
       }).fetch(verifiedRequest, {

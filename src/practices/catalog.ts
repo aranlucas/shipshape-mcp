@@ -11,13 +11,7 @@ import {
   type EffectiveCatalog,
 } from "./catalog-definition";
 
-export {
-  practiceSummary,
-  type Catalog,
-  type CatalogPractice,
-  type CatalogLayer,
-  type EffectiveCatalog,
-} from "./catalog-definition";
+export { practiceSummary, type Catalog, type CatalogPractice } from "./catalog-definition";
 
 import { getRepository, readCatalogRow, writeCatalog } from "./store";
 
@@ -93,13 +87,19 @@ export function composeCatalog(
   };
 }
 
-interface TreeEntry {
-  path: string;
-  mode: string;
-  type: string;
-  sha: string | null;
-  size?: number;
-}
+/** The recursive git tree response, with the loose fields both catalog reads and writes need. */
+export const GitTreeResponseSchema = z.object({
+  truncated: z.boolean(),
+  tree: z.array(
+    z.object({
+      path: z.string(),
+      mode: z.string(),
+      type: z.string(),
+      sha: z.string().nullable(),
+      size: z.number().int().nonnegative().optional(),
+    }),
+  ),
+});
 
 function decodeBlob(content: string): string {
   const binary = atob(content.replaceAll(/\s/gu, ""));
@@ -137,34 +137,23 @@ export async function loadCatalog(
   const commit = await octokitGet(
     client,
     "GET /repos/{owner}/{repo}/commits/{ref}",
-    { ...coordinates, ref: details.data.default_branch },
+    { ...coordinates, ref: details.default_branch },
     z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/iu) }),
   );
 
   const tree = await octokitGet(
     client,
     "GET /repos/{owner}/{repo}/git/trees/{tree_sha}",
-    { ...coordinates, tree_sha: commit.data.sha, recursive: 1 },
-    z.object({
-      truncated: z.boolean(),
-      tree: z.array(
-        z.object({
-          path: z.string(),
-          mode: z.string(),
-          type: z.string(),
-          sha: z.string().nullable(),
-          size: z.number().int().nonnegative().optional(),
-        }),
-      ),
-    }),
+    { ...coordinates, tree_sha: commit.sha, recursive: 1 },
+    GitTreeResponseSchema,
   );
 
-  if (tree.data.truncated) {
+  if (tree.truncated) {
     throw new Error("Catalog tree is truncated");
   }
 
-  const relevant = tree.data.tree.filter(
-    (entry): entry is TreeEntry =>
+  const relevant = tree.tree.filter(
+    (entry) =>
       entry.type === "blob" &&
       /^practices\/[^/]+\/(?:practice\.yml|instructions\.md|disabled|files\/.*)$/u.test(entry.path),
   );
@@ -172,8 +161,6 @@ export async function loadCatalog(
   if (relevant.length > MAX_BLOBS) {
     throw new Error(`Catalog exceeds ${MAX_BLOBS} blobs`);
   }
-
-  const contents = new Map<string, string>();
 
   const blobs = await Promise.all(
     relevant.map(async (entry) => {
@@ -196,34 +183,28 @@ export async function loadCatalog(
         }),
       );
 
-      if (blob.data.size > MAX_BLOB_BYTES) {
+      if (blob.size > MAX_BLOB_BYTES) {
         throw new Error(`Catalog blob exceeds ${MAX_BLOB_BYTES} bytes`);
       }
 
       // SAFETY: this tuple is consumed as [path, content] immediately below.
-      return [entry.path, decodeBlob(blob.data.content)] as BlobTuple;
+      return [entry.path, decodeBlob(blob.content)] as BlobTuple;
     }),
   );
 
-  for (const [path, content] of blobs) {
-    contents.set(path, content);
-  }
-
-  const folderOf = (pattern: RegExp) =>
-    new Set(
-      relevant.filter((entry) => pattern.test(entry.path)).map((entry) => entry.path.split("/")[1]),
-    );
-
   // A `disabled` marker turns the folder's built-in off, whatever else the folder holds.
-  const disabled = folderOf(/^practices\/[^/]+\/disabled$/u);
+  const disabled = relevant
+    .filter((entry) => /^practices\/[^/]+\/disabled$/u.test(entry.path))
+    .map((entry) => entry.path.split("/")[1])
+    .toSorted();
 
-  const practices = parseCatalogSources(Object.fromEntries(contents));
+  const practices = parseCatalogSources(Object.fromEntries(blobs));
 
   const layer: CatalogLayer = {
     repo: repoName,
-    sha: commit.data.sha,
+    sha: commit.sha,
     practices,
-    disabled: [...disabled].toSorted(),
+    disabled,
   };
 
   await writeCatalog(env.DB, layer, new Date().toISOString());

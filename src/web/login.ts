@@ -10,14 +10,11 @@ import { loginCookieName, consumeLoginState, createLoginState } from "./session"
 const ClientSchema = z.object({ client_id: z.string().min(1).max(2048) });
 
 function authorizationServer(env: OAuthEnv): oauth.AuthorizationServer {
-  const { issuer, jwksUrl } = authSettings(env);
+  const { issuer } = authSettings(env);
 
   return {
     issuer,
-    authorization_endpoint: `${issuer}/oauth2/authorize`,
     token_endpoint: `${issuer}/oauth2/token`,
-    registration_endpoint: `${issuer}/oauth2/register`,
-    jwks_uri: jwksUrl,
     authorization_response_iss_parameter_supported: true,
   };
 }
@@ -28,20 +25,10 @@ async function dashboardClient(env: OAuthEnv, redirectUri: string, resource: str
   const cached = await env.OAUTH_KV.get(key);
 
   if (cached) {
-    const parsed = ClientSchema.safeParse(
-      (() => {
-        try {
-          const value: unknown = JSON.parse(cached);
-
-          return value;
-        } catch {
-          return null;
-        }
-      })(),
-    );
-
-    if (parsed.success) {
-      return parsed.data.client_id;
+    try {
+      return ClientSchema.parse(JSON.parse(cached)).client_id;
+    } catch {
+      // Malformed cache entry: register a fresh client below.
     }
   }
 

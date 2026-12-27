@@ -1,3 +1,6 @@
+/** The dashboard serves its new-practice page at /app/practices/new, so no practice can use this id. */
+export const RESERVED_PRACTICE_ID = "new";
+
 export type Route =
   | { view: "overview"; repo: { owner: string; name: string } | null }
   | { view: "practices" }

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { GITHUB_API_VERSION } from "@/config";
 import { createGitHubOctokit, octokitGet, octokitPaginate } from "@/github/client";
 import { GitHubPayloadError } from "@/github/payload-error";
-import { GitHubRefInputSchema, RepositoryCoordinatesSchema } from "@/github/schemas";
+import { RepositoryCoordinatesSchema } from "@/github/schemas";
 
 const AbortReasonSchema = z.object({ name: z.string(), message: z.string() });
 
@@ -46,7 +46,7 @@ describe("GitHub API boundaries", () => {
 
     await expect(
       octokitGet(client, "GET /items", {}, z.object({ id: z.number() })),
-    ).resolves.toMatchObject({ data: { id: 42 } });
+    ).resolves.toEqual({ id: 42 });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -109,7 +109,7 @@ describe("GitHub API boundaries", () => {
 
     await expect(
       octokitGet(client, "GET /items", {}, z.object({ id: z.number() })),
-    ).resolves.toMatchObject({ data: { id: 42 } });
+    ).resolves.toEqual({ id: 42 });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -123,7 +123,7 @@ describe("GitHub API boundaries", () => {
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it("uses shared Zod schemas for repository coordinates and refs", () => {
+  it("uses shared Zod schemas for repository coordinates", () => {
     expect(RepositoryCoordinatesSchema.parse({ owner: "octo", repo: "demo.js" })).toEqual({
       owner: "octo",
       repo: "demo.js",
@@ -131,7 +131,15 @@ describe("GitHub API boundaries", () => {
     expect(() => RepositoryCoordinatesSchema.parse({ owner: "../octo", repo: "demo" })).toThrow(
       z.ZodError,
     );
-    expect(() => GitHubRefInputSchema.parse("feature/../main")).toThrow(z.ZodError);
+
+    // GitHub allows repository names that start with a dot, underscore or hyphen.
+    for (const repo of [".github", "_x", "-y"]) {
+      expect(RepositoryCoordinatesSchema.parse({ owner: "octo", repo }).repo).toBe(repo);
+    }
+
+    for (const repo of [".", "..", "a/b", "a b", ""]) {
+      expect(() => RepositoryCoordinatesSchema.parse({ owner: "octo", repo })).toThrow(z.ZodError);
+    }
   });
 
   it("turns invalid GitHub payloads into a boundary error", async () => {
@@ -169,6 +177,8 @@ describe("GitHub API boundaries", () => {
     });
 
     expect(result.data).toEqual([{ id: 1 }, { id: 2 }]);
+    // The page cap stopped before the end, so callers can tell the list is truncated.
+    expect(result.nextUrl).toBe("https://api.github.com/items?page=3");
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 

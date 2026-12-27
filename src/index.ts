@@ -30,10 +30,7 @@ app.all("/mcp", (c) =>
 );
 
 app.all("*", (c) =>
-  // SAFETY: Hono receives the native Worker context, but exposes only its common subset.
-  isWebPath(c.req.path)
-    ? webHandler(c.req.raw, c.env, c.executionCtx as ExecutionContext)
-    : landingHandler(c.req.raw),
+  isWebPath(c.req.path) ? webHandler(c.req.raw, c.env) : landingHandler(c.req.raw),
 );
 
 app.onError((_error, c) => {

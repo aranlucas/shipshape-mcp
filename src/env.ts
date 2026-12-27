@@ -29,7 +29,6 @@ export interface AppEnv {
   CATALOG_REPO: string;
   /** Comma-separated numeric GitHub account IDs whose App installations Shipshape reads. */
   ALLOWED_INSTALLATION_ACCOUNTS: string;
-  GITHUB_API_VERSION?: string;
   PUBLIC_ORIGIN?: string;
 }
 
@@ -39,8 +38,6 @@ export type WebhookMessage =
       event: "push";
       repository: string;
       installationId: number;
-      ref: string;
-      defaultBranch: string;
     }
   | { deliveryId: string; event: "repository"; repository: string; installationId: number }
   | { deliveryId: string; event: "installation" | "installation_repositories" };

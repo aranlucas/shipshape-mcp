@@ -18,7 +18,6 @@ import {
   readResultSummaries,
   type EvaluatedCell,
   type StoredRepository,
-  type StoredResult,
 } from "./store";
 
 type SweepRow = { last_completed_at: string | null; pending: number };
@@ -90,10 +89,6 @@ export async function buildOverview(env: AppEnv): Promise<OverviewResponse> {
   };
 }
 
-function resultFor(results: StoredResult[], practiceId: string): StoredResult | undefined {
-  return results.find((result) => result.practiceId === practiceId);
-}
-
 export async function buildRepoDetail(
   env: AppEnv,
   repo: StoredRepository,
@@ -114,7 +109,7 @@ export async function buildRepoDetail(
     practices: (catalog?.practices ?? [])
       .toSorted((left, right) => left.id.localeCompare(right.id))
       .map((practice) => {
-        const stored = resultFor(results, practice.id);
+        const stored = results.find((result) => result.practiceId === practice.id);
         const result = stored?.catalogSha === catalog?.sha ? stored : undefined;
 
         return {

@@ -55,8 +55,17 @@ export function hidesCommandSubstitution(source: string): boolean {
   let quote = "";
   let escaped = false;
   let previous = "";
+  let comment = false;
 
   for (const character of source) {
+    if (comment) {
+      // Quotes and backticks in a comment are text, not shell syntax.
+      comment = character !== "\n";
+      previous = character;
+
+      continue;
+    }
+
     if (escaped) {
       escaped = false;
       previous = "";
@@ -76,6 +85,8 @@ export function hidesCommandSubstitution(source: string): boolean {
       if (character === quote) {
         quote = "";
       }
+    } else if (character === "#" && (!previous || /[\s;&|()]/u.test(previous))) {
+      comment = true;
     } else if (character === "'" || character === '"') {
       quote = character;
     }

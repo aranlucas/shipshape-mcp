@@ -41,14 +41,7 @@ describe("branch protection response mapping", () => {
         requiredApprovingReviews: 2,
         requireLastPushApproval: true,
       },
-      statusChecks: {
-        strict: true,
-        checks: [
-          { context: "build", appId: 15368 },
-          { context: "test", appId: null },
-        ],
-      },
-      restricted: true,
+      statusCheckContexts: ["build", "test"],
     });
   });
 
@@ -58,13 +51,6 @@ describe("branch protection response mapping", () => {
       restrictions: null,
     });
 
-    expect(protectionState(protection).statusChecks).toEqual({
-      strict: false,
-      checks: [
-        { context: "verify", appId: null },
-        { context: "deploy", appId: null },
-      ],
-    });
-    expect(protectionState(protection).restricted).toBe(false);
+    expect(protectionState(protection).statusCheckContexts).toEqual(["verify", "deploy"]);
   });
 });
