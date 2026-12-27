@@ -11,7 +11,12 @@ import {
 
 export const SESSION_COOKIE_NAME = "__Host-shipshape-session";
 
-export const LOGIN_COOKIE_NAME = "__Host-shipshape-web-login";
+// Parallel sign-ins must not overwrite or clear another tab's browser binding.
+export function loginCookieName(state: string | null) {
+  const prefix = "__Host-shipshape-web-login";
+
+  return state && /^web_[A-Za-z0-9_-]{43}$/u.test(state) ? prefix + "-" + state : prefix;
+}
 
 export const SESSION_TTL_SECONDS = 8 * 60 * 60;
 
