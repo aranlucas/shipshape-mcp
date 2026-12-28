@@ -15,7 +15,7 @@ const HttpsUrlSchema = z.url().refine((value) => {
 });
 
 const AuthSettingsSchema = z.object({
-  BETTER_AUTH_ISSUER: z.literal("https://auth.aranlucas.workers.dev/api/auth"),
+  BETTER_AUTH_ISSUER: z.literal("https://auth.lucasarango.space/api/auth"),
   BETTER_AUTH_JWKS_URL: HttpsUrlSchema,
 });
 

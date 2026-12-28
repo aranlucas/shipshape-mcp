@@ -1,6 +1,6 @@
 import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from "jose";
 
-export const AUTH_ISSUER = "https://auth.aranlucas.workers.dev/api/auth";
+export const AUTH_ISSUER = "https://auth.lucasarango.space/api/auth";
 
 export const AUTH_RESOURCE = "https://shipshape.example/mcp";
 

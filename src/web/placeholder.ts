@@ -25,7 +25,7 @@ export function renderSignInPage(message?: string): string {
         ${notice}
         <p class="permission-note">Sign in through Auth with your connected GitHub account. Repository reads use GitHub App installation tokens.</p>
         <div class="button-row"><a class="button-link button-primary" href="/app/login">Continue with GitHub</a></div>
-        <p class="legal-links"><a href="/privacy">Privacy</a> · <a href="https://auth.aranlucas.workers.dev/account">Manage Auth account</a></p>
+        <p class="legal-links"><a href="/privacy">Privacy</a> · <a href="https://auth.lucasarango.space/account">Manage Auth account</a></p>
       </section>
     </main>
   </body>

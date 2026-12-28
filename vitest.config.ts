@@ -36,7 +36,7 @@ export default defineConfig({
             miniflare: {
               bindings: {
                 GITHUB_APP_ID: "12345",
-                BETTER_AUTH_ISSUER: "https://auth.aranlucas.workers.dev/api/auth",
+                BETTER_AUTH_ISSUER: "https://auth.lucasarango.space/api/auth",
                 BETTER_AUTH_JWKS_URL: "https://auth.example/api/auth/jwks",
                 GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY_PEM,
                 GITHUB_WEBHOOK_SECRET: "synthetic-webhook-secret",
