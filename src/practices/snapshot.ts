@@ -346,7 +346,7 @@ export async function takeSnapshot(
               await cache?.put(resource, content);
             }
             snapshot.files.set(path, content);
-            if (followsLint && /\.jsonc?$/.test(path) && !path.endsWith("package.json")) {
+            if (followsLint && /\.jsonc?$/.test(path) && !isPackageManifestPath(path)) {
               const extensions =
                 z.array(z.string()).safeParse(parseConfig(content)?.extends).data ?? [];
               for (const extension of extensions) {

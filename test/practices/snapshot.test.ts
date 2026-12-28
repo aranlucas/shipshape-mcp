@@ -657,6 +657,33 @@ describe("semantic lint snapshot collection", () => {
     expect(reads.every((url) => url.searchParams.get("ref") === headSha)).toBe(true);
   });
 
+  it("follows lint policies ending in package.json while skipping manifest extensions", async () => {
+    const contents = {
+      "package.json": {
+        content: JSON.stringify({
+          devDependencies: { "@aranlucas/oxforge": "0.2.2" },
+          extends: ["./unrelated.json"],
+        }),
+      },
+      "unrelated.json": { content: "{}" },
+      ".oxlintrc.json": { content: JSON.stringify({ extends: ["./policy/per-package.json"] }) },
+      "policy/per-package.json": { content: JSON.stringify({ extends: ["./base.json"] }) },
+      "policy/base.json": {
+        content: JSON.stringify({
+          extends: ["../node_modules/@aranlucas/oxforge/configs/base.json"],
+        }),
+      },
+    };
+
+    const { client } = snapshotClient({ treePaths: Object.keys(contents), contents });
+    const selected = check({ type: "oxforge" });
+    const snapshot = await takeSnapshot(client, snapshotRepository, [practice([selected])]);
+
+    expect(snapshot.files.has("unrelated.json")).toBe(false);
+    expect(snapshot.files.has("policy/base.json")).toBe(true);
+    expect(runCheck(selected, snapshot, {}).state).toBe("pass");
+  });
+
   it("follows local inherited JSONC at the pinned commit without reading plugin code", async () => {
     const shared = "./node_modules/@aranlucas/oxforge/configs/base.json";
 
