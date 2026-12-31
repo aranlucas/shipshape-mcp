@@ -35,9 +35,8 @@ export interface AppEnv {
 export type WebhookMessage =
   | {
       deliveryId: string;
-      event: "push";
+      event: "push" | "repository";
       repository: string;
       installationId: number;
     }
-  | { deliveryId: string; event: "repository"; repository: string; installationId: number }
   | { deliveryId: string; event: "installation" | "installation_repositories" };

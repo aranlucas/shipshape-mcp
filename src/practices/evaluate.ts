@@ -45,38 +45,27 @@ function evaluatePractice(
 ): StoredResult {
   const checkedAt = new Date().toISOString();
 
+  const base = { repo, practiceId: practice.id, headSha: snapshot.headSha, catalogSha };
+
   if (!practice.parsed.ok) {
-    return {
-      repo,
-      practiceId: practice.id,
-      cell: { state: "unknown", checkedAt, failing: 0, unknown: 1 },
-      checks: [],
-      headSha: snapshot.headSha,
-      catalogSha,
-    };
+    return { ...base, cell: { state: "unknown", checkedAt, failing: 0, unknown: 1 }, checks: [] };
   }
 
   const applicability = applies(practice.parsed.practice, snapshot.repo, snapshot);
 
   if (applicability === false) {
     return {
-      repo,
-      practiceId: practice.id,
+      ...base,
       cell: { state: "not_applicable", checkedAt, failing: 0, unknown: 0 },
       checks: [],
-      headSha: snapshot.headSha,
-      catalogSha,
     };
   }
 
   if (applicability === "unknown") {
     return {
-      repo,
-      practiceId: practice.id,
+      ...base,
       cell: { state: "unknown", checkedAt, failing: 0, unknown: 1 },
       checks: [unknownCheck("Repository applicability could not be determined.")],
-      headSha: snapshot.headSha,
-      catalogSha,
     };
   }
 
@@ -84,16 +73,7 @@ function evaluatePractice(
     runCheck(check, snapshot, practice.files),
   );
 
-  const summary = aggregate(checks);
-
-  return {
-    repo,
-    practiceId: practice.id,
-    cell: { ...summary, checkedAt },
-    checks,
-    headSha: snapshot.headSha,
-    catalogSha,
-  };
+  return { ...base, cell: { ...aggregate(checks), checkedAt }, checks };
 }
 
 export async function evaluateRepository(
