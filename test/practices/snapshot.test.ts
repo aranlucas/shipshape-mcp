@@ -192,6 +192,32 @@ describe("filesNeeded", () => {
 });
 
 describe("takeSnapshot API reads", () => {
+  it("reads only tracked schemas and package manifests for Infisical", async () => {
+    const contents = {
+      "package.json": { content: "{}" },
+      ".env.schema": { content: "PORT=3000" },
+      "app/package.json": { content: "{}" },
+      "app/.env.schema": { content: "PORT=3000" },
+      ".env": { content: "never read" },
+      "app/.env.local": { content: "never read" },
+      "app/.env.schema.local": { content: "never read" },
+      "app/.dev.vars": { content: "never read" },
+      "app/varlock.config.ts": { content: "throw new Error('never execute')" },
+    };
+
+    const fixture = snapshotClient({ treePaths: Object.keys(contents), contents });
+    const selected = check({ type: "infisical-varlock" });
+    const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [practice([selected])]);
+
+    expect([...snapshot.files.keys()].toSorted()).toEqual([
+      ".env.schema",
+      "app/.env.schema",
+      "app/package.json",
+      "package.json",
+    ]);
+    expectContentReadsAtHead(fixture);
+  });
+
   it("reads every PR workflow at the captured commit for efficiency checks", async () => {
     const contents = {
       ".github/workflows/check.yml": { content: "on: pull_request\njobs: {}" },

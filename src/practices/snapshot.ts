@@ -16,8 +16,19 @@ import {
 } from "../github/client";
 import type { GitHubSnapshotCache } from "../github/snapshot-cache";
 import { protectionState, type BranchProtectionFact } from "./protection";
-import { snapshotInputs, ACTION_MARKER, PACKAGE_MARKER, WORKFLOW_MARKER } from "./check-inputs";
-import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
+import {
+  snapshotInputs,
+  ACTION_MARKER,
+  ENV_SCHEMA_MARKER,
+  PACKAGE_MARKER,
+  WORKFLOW_MARKER,
+} from "./check-inputs";
+import {
+  isActionManifestPath,
+  isEnvSchemaPath,
+  isPackageManifestPath,
+  isWorkflowPath,
+} from "./repository-paths";
 import type { Practice } from "./schema";
 import type { StoredRepository } from "./store";
 
@@ -199,6 +210,8 @@ function contentPaths(treePaths: Set<string>, needed: string[]): Set<string> {
   for (const path of needed) {
     if (path === ACTION_MARKER) {
       expand(isActionManifestPath, true);
+    } else if (path === ENV_SCHEMA_MARKER) {
+      expand(isEnvSchemaPath, true);
     } else if (path === PACKAGE_MARKER) {
       expand(isPackageManifestPath, true);
     } else if (path === WORKFLOW_MARKER) {
@@ -328,7 +341,9 @@ export async function takeSnapshot(
 
           try {
             const resource = `contents/${path}`;
-            let content = await cache?.get(resource, CachedFileSchema);
+            // Schemas can contain defaults. Never persist their source in D1.
+            const fileCache = isEnvSchemaPath(path) ? undefined : cache;
+            let content = await fileCache?.get(resource, CachedFileSchema);
             if (content === undefined) {
               const response = await octokitGet(
                 client,
@@ -343,7 +358,7 @@ export async function takeSnapshot(
               }
 
               content = decode(response.content);
-              await cache?.put(resource, content);
+              await fileCache?.put(resource, content);
             }
             snapshot.files.set(path, content);
             if (followsLint && /\.jsonc?$/.test(path) && !isPackageManifestPath(path)) {

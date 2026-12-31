@@ -1,3 +1,4 @@
+import { usesInfisical } from "./infisical-varlock";
 import type { RepoSnapshot } from "./snapshot";
 import type { Practice } from "./schema";
 import type { StoredRepository } from "./store";
@@ -38,7 +39,7 @@ export function globMatches(pattern: string, name: string): boolean {
   return patternIndex === glob.length;
 }
 
-type SnapshotTree = Pick<RepoSnapshot, "tree">;
+type SnapshotTree = Pick<RepoSnapshot, "tree"> | RepoSnapshot;
 
 export function applies(
   practice: Practice,
@@ -86,15 +87,19 @@ export function applies(
     return false;
   }
 
-  if (!selection.hasFiles?.length) {
-    return true;
+  if (selection.hasFiles?.length) {
+    if (!snapshot.tree) {
+      return "unknown";
+    }
+
+    if (selection.hasFiles.some((path) => !snapshot.tree?.paths.has(path))) {
+      return snapshot.tree.truncated ? "unknown" : false;
+    }
   }
 
-  if (!snapshot.tree) {
-    return "unknown";
+  if (selection.usesInfisical) {
+    return "files" in snapshot ? usesInfisical(snapshot) : "unknown";
   }
 
-  const missing = selection.hasFiles.some((path) => !snapshot.tree?.paths.has(path));
-
-  return missing && snapshot.tree.truncated ? "unknown" : !missing;
+  return true;
 }

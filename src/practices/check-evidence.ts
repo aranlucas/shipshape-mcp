@@ -3,6 +3,7 @@ import type { Check } from "./schema";
 export const CHECK_EVIDENCE = {
   "portless-dev": "file",
   "cloudflare-cf-cli": "file",
+  "infisical-varlock": "file",
   "ci-required-checks": "file",
   "ci-test-script": "file",
   "pr-workflow-efficiency": "file",

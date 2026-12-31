@@ -83,6 +83,7 @@ const BranchProtectionCheck = z.discriminatedUnion("key", [
 const CheckDefinitionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("portless-dev"), directory: RepoPath.default(".") }),
   z.strictObject({ type: z.literal("cloudflare-cf-cli") }),
+  z.strictObject({ type: z.literal("infisical-varlock") }),
   z.strictObject({ type: z.literal("ci-required-checks") }),
   z.strictObject({ type: z.literal("ci-test-script") }),
   z.strictObject({ type: z.literal("pr-workflow-efficiency") }),
@@ -173,6 +174,7 @@ export const CheckSchema = CheckDefinitionSchema.transform((check) => {
       };
     case "vitest-test-script":
     case "portless-dev":
+    case "infisical-varlock":
     case "cloudflare-cf-cli":
     case "required-package-scripts":
     case "ci-required-checks":
@@ -201,6 +203,7 @@ const AppliesToSchema = z.strictObject({
   visibility: z.enum(["public", "private"]).optional(),
   languages: z.array(z.string()).optional(),
   hasFiles: z.array(RepoPath).optional(),
+  usesInfisical: z.literal(true).optional(),
   include: z.array(z.string()).default(["*"]),
   exclude: z.array(z.string()).default([]),
   archived: z.boolean().default(false),
@@ -315,6 +318,8 @@ export function checkLabel(check: Check): string {
   switch (check.type) {
     case "portless-dev":
       return `Default web development uses local Portless in ${check.directory}`;
+    case "infisical-varlock":
+      return "Load Infisical secrets through the Varlock plugin";
     case "cloudflare-cf-cli":
       return "No direct Wrangler dependencies or CLI usage in manifests and workflows";
     case "ci-required-checks":
