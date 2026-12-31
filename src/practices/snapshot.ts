@@ -135,6 +135,24 @@ async function withMergeSettings(
   }
 }
 
+// GitHub returns no body for this flag. Read it only after the same token has
+// identified the repository, since an inaccessible repository also returns 404.
+async function readDependabotAlertSetting(
+  client: GitHubOctokit,
+  repo: StoredRepository,
+): Promise<boolean | undefined> {
+  try {
+    const { status } = await client.request("GET /repos/{owner}/{repo}/vulnerability-alerts", {
+      owner: repo.owner,
+      repo: repo.name,
+    });
+
+    return status === 204 ? true : undefined;
+  } catch (error) {
+    return githubErrorStatus(error) === 404 ? false : undefined;
+  }
+}
+
 async function readProtection(
   client: GitHubOctokit,
   repo: StoredRepository,
@@ -296,12 +314,20 @@ export async function takeSnapshot(
         { owner: repo.owner, repo: repo.name },
         z.record(z.string(), z.unknown()),
       );
-      const mergeKeys = practices.flatMap((practice) =>
-        practice.checks.flatMap((check) =>
-          check.type === "setting" && isMergeSettingKey(check.key) ? [check.key] : [],
-        ),
+      const keys = practices.flatMap((practice) =>
+        practice.checks.flatMap((check) => (check.type === "setting" ? [check.key] : [])),
       );
-      snapshot.settings = await withMergeSettings(client, repo, response, mergeKeys);
+      const [settings, alertsEnabled] = await Promise.all([
+        withMergeSettings(client, repo, response, keys.filter(isMergeSettingKey)),
+        keys.includes("dependabot_alerts_enabled") && response.full_name === repo.fullName
+          ? readDependabotAlertSetting(client, repo)
+          : undefined,
+      ]);
+
+      snapshot.settings =
+        alertsEnabled === undefined
+          ? settings
+          : { ...settings, dependabot_alerts_enabled: alertsEnabled };
     } catch (error) {
       snapshot.settings = { error: readError(error) };
     }

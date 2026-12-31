@@ -37,6 +37,7 @@ const expectedPracticeIds = [
   "always-suggest-updating-pull-request-branches",
   "allow-auto-merge",
   "secret-scanning",
+  "dependabot-alerts",
 ];
 
 interface SeedPractice {
@@ -237,6 +238,25 @@ jobs:
 
     expect(seed.parsed.appliesTo.visibility).toBe("public");
 
+    const snapshot = makeSnapshot({ settings });
+    const checks = seed.parsed.checks.map((check) => runCheck(check, snapshot, seed.files));
+
+    expect(aggregate(checks).state).toBe(state);
+  });
+
+  it.each<SettingCase>([
+    ["enabled", { dependabot_alerts_enabled: true }, "pass"],
+    ["disabled", { dependabot_alerts_enabled: false }, "fail"],
+    ["unavailable", {}, "unknown"],
+  ])("evaluates Dependabot alerts when the setting is %s", (_label, settings, state) => {
+    const seed = seedPractices().find((practice) => practice.parsed.id === "dependabot-alerts");
+
+    if (!seed) {
+      throw new Error("Dependabot alerts practice is missing");
+    }
+
+    expect(seed.parsed.kind).toBe("settings");
+    expect(seed.parsed.appliesTo.visibility).toBeUndefined();
     const snapshot = makeSnapshot({ settings });
     const checks = seed.parsed.checks.map((check) => runCheck(check, snapshot, seed.files));
 

@@ -58,6 +58,9 @@ interface SnapshotClientOptions {
   commitMessage?: string;
   contents?: Record<string, { content: string; size?: number } | { error: number }>;
   settings?: Record<string, boolean>;
+  settingsStatus?: number;
+  fullName?: string;
+  alertsStatus?: number;
   protection?: boolean;
   /** GraphQL `repository` fields. */
   graphql?: Record<string, boolean | string>;
@@ -89,7 +92,24 @@ function snapshotClient(options: SnapshotClientOptions = {}) {
       }
 
       if (url.pathname === "/repos/octo/demo") {
-        return Promise.resolve(response({ ...repository, ...options.settings }));
+        return Promise.resolve(
+          response(
+            {
+              ...repository,
+              full_name: options.fullName ?? repository.full_name,
+              ...options.settings,
+            },
+            options.settingsStatus,
+          ),
+        );
+      }
+
+      if (url.pathname === "/repos/octo/demo/vulnerability-alerts") {
+        const status = options.alertsStatus ?? 403;
+
+        return Promise.resolve(
+          status === 204 ? new Response(null, { status }) : response({}, status),
+        );
       }
 
       if (url.pathname === "/repos/octo/demo/commits/main") {
@@ -420,7 +440,51 @@ describe("takeSnapshot API reads", () => {
 
     expect(snapshot.settings).toEqual(expect.objectContaining({ allow_squash_merge: true }));
     expect(fixture.calls.filter((url) => url.pathname === "/repos/octo/demo")).toHaveLength(1);
+    expect(fixture.calls.some((url) => url.pathname.endsWith("/vulnerability-alerts"))).toBe(false);
   });
+
+  it.each([
+    [204, "pass"],
+    [404, "fail"],
+    [403, "unknown"],
+    [429, "unknown"],
+    [502, "unknown"],
+    [200, "unknown"],
+  ] as const)(
+    "reads the Dependabot setting once and isolates HTTP %i",
+    async (alertsStatus, state) => {
+      const fixture = snapshotClient({ alertsStatus, graphql: { squashMergeAllowed: true } });
+      const alerts = check({ type: "setting", key: "dependabot_alerts_enabled", equals: true });
+      const squash = check({ type: "setting", key: "allow_squash_merge", equals: true });
+
+      const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [
+        practice([alerts, squash]),
+        practice([alerts], "second"),
+      ]);
+
+      expect(runCheck(alerts, snapshot, {}).state).toBe(state);
+      expect(runCheck(squash, snapshot, {}).state).toBe("pass");
+      expect(
+        fixture.calls.filter((url) => url.pathname.endsWith("/vulnerability-alerts")),
+      ).toHaveLength(1);
+      expect(fixture.calls.some((url) => url.pathname.includes("/dependabot/alerts"))).toBe(false);
+      expect(snapshot.tree).toBeNull();
+    },
+  );
+
+  it.each([{ settingsStatus: 404 }, { fullName: "octo/renamed" }])(
+    "keeps alerts unknown when the repository cannot be confirmed (%j)",
+    async (options) => {
+      const fixture = snapshotClient({ ...options, alertsStatus: 404 });
+      const alerts = check({ type: "setting", key: "dependabot_alerts_enabled", equals: true });
+      const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [practice([alerts])]);
+
+      expect(runCheck(alerts, snapshot, {}).state).toBe("unknown");
+      expect(fixture.calls.some((url) => url.pathname.endsWith("/vulnerability-alerts"))).toBe(
+        false,
+      );
+    },
+  );
 
   it("reads merge settings that REST withholds from the read-only token through GraphQL", async () => {
     // The fixture, like REST without contents:write, omits these keys.

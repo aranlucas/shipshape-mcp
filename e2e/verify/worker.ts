@@ -50,12 +50,16 @@ for (const [path, content] of Object.entries(files)) {
 }
 
 globalThis.fetch = (input, init) => {
-  const { url } = new Request(input, init);
+  const { url, method } = new Request(input, init);
   const { hostname, pathname } = new URL(url);
   const body = hostname === "api.github.com" && github.get(decodeURIComponent(pathname));
 
   if (url === BETTER_AUTH_JWKS_URL) {
     return Promise.resolve(new Response(VERIFY_JWKS));
+  }
+
+  if (method === "GET" && url === "https://api.github.com/repos/octo/demo/vulnerability-alerts") {
+    return Promise.resolve(new Response(null, { status: 204 }));
   }
 
   if (!body) {
