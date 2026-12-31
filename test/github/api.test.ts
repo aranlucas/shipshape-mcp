@@ -6,7 +6,8 @@ import { z } from "zod";
 import { GITHUB_API_VERSION } from "@/config";
 import { createGitHubOctokit, octokitGet, octokitPaginate } from "@/github/client";
 import { GitHubPayloadError } from "@/github/payload-error";
-import { RepositoryCoordinatesSchema } from "@/github/schemas";
+import { GitHubRepositorySchema, RepositoryCoordinatesSchema } from "@/github/schemas";
+import { repository } from "@test/helpers/github-fixtures";
 
 const AbortReasonSchema = z.object({ name: z.string(), message: z.string() });
 
@@ -34,6 +35,13 @@ function stalledFetch(_input: RequestInfo | URL, init?: RequestInit): Promise<Re
 }
 
 describe("GitHub API boundaries", () => {
+  it("accepts the verification Worker fixture in installation inventories", () => {
+    expect(GitHubRepositorySchema.parse(repository)).toMatchObject({
+      full_name: "octo/demo",
+      default_branch: "main",
+    });
+  });
+
   it("recovers a transient 500 with bounded retries", async () => {
     advanceRetryTimers();
 
