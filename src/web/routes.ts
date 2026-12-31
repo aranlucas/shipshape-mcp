@@ -95,6 +95,13 @@ function sameOrigin(request: Request, env: OAuthEnv): boolean {
   );
 }
 
+function crossOriginRefused(): Response {
+  return new Response(JSON.stringify({ error: "Cross-origin request refused." }), {
+    status: 403,
+    headers: appHeaders("application/json; charset=utf-8"),
+  });
+}
+
 async function startLogin(request: Request, env: OAuthEnv): Promise<Response> {
   const { authorize, browser, state } = await startDashboardLogin(request, env);
   const response = redirect(authorize.toString());
@@ -180,10 +187,7 @@ export async function webHandler(request: Request, env: OAuthEnv): Promise<Respo
     }
 
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !sameOrigin(request, env)) {
-      return new Response(JSON.stringify({ error: "Cross-origin request refused." }), {
-        status: 403,
-        headers: appHeaders("application/json; charset=utf-8"),
-      });
+      return crossOriginRefused();
     }
 
     // SAFETY: OAuthEnv is the AppEnv subset carried by web requests; API handlers only use these bindings.
@@ -204,10 +208,7 @@ export async function webHandler(request: Request, env: OAuthEnv): Promise<Respo
     }
 
     if (!sameOrigin(request, env)) {
-      return new Response(JSON.stringify({ error: "Cross-origin request refused." }), {
-        status: 403,
-        headers: appHeaders("application/json; charset=utf-8"),
-      });
+      return crossOriginRefused();
     }
 
     await deleteSession(env.OAUTH_KV, request);

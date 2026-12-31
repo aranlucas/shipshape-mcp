@@ -75,9 +75,7 @@ export async function buildOverview(env: AppEnv): Promise<OverviewResponse> {
         return { id: summary.id, title: summary.title, summary: summary.summary };
       }),
     },
-    practices: (catalog?.practices ?? [])
-      .toSorted((left, right) => left.id.localeCompare(right.id))
-      .map(practiceSummary),
+    practices: (catalog?.practices ?? []).map(practiceSummary),
     repos: repos
       .toSorted((left, right) => left.fullName.localeCompare(right.fullName))
       .map(repoSummary),
@@ -106,20 +104,18 @@ export async function buildRepoDetail(
     catalog: { sha: catalog?.sha ?? null, loadedAt: catalog ? (row?.loaded_at ?? null) : null },
     repo: repoSummary(repo),
     headSha: latestHeadSha,
-    practices: (catalog?.practices ?? [])
-      .toSorted((left, right) => left.id.localeCompare(right.id))
-      .map((practice) => {
-        const stored = results.find((result) => result.practiceId === practice.id);
-        const result = stored?.catalogSha === catalog?.sha ? stored : undefined;
+    practices: (catalog?.practices ?? []).map((practice) => {
+      const stored = results.find((result) => result.practiceId === practice.id);
+      const result = stored?.catalogSha === catalog?.sha ? stored : undefined;
 
-        return {
-          practice: practiceSummary(practice),
-          result: withException(repo.fullName, practice.id, result?.cell ?? defaultCell()),
-          checks: result?.checks ?? [],
-          headSha: result?.headSha ?? null,
-          catalogSha: result?.catalogSha ?? null,
-        };
-      }),
+      return {
+        practice: practiceSummary(practice),
+        result: withException(repo.fullName, practice.id, result?.cell ?? defaultCell()),
+        checks: result?.checks ?? [],
+        headSha: result?.headSha ?? null,
+        catalogSha: result?.catalogSha ?? null,
+      };
+    }),
   };
 }
 

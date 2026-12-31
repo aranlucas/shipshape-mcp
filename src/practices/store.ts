@@ -512,15 +512,6 @@ export async function deleteResultsNotIn(
   practiceIds: string[],
   guard?: EvaluationGuard,
 ): Promise<void> {
-  if (practiceIds.length === 0) {
-    await db
-      .prepare(`DELETE FROM results WHERE repo_full_name = ? AND ${evaluationGuardSql(guard)}`)
-      .bind(repo, ...evaluationGuardValues(guard))
-      .run();
-
-    return;
-  }
-
   await db
     .prepare(
       `DELETE FROM results

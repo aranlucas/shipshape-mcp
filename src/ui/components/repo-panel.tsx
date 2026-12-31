@@ -141,7 +141,7 @@ function PracticeEntry({ entry, repo }: PracticeEntryProps) {
   return (
     <li className={`entry entry-${result.state}`}>
       <div className="entry-head">
-        <StateMark state={result.checkedAt ? result.state : "pending"} loading={result.retrying} />
+        <StateMark state={displayed(entry)} loading={result.retrying} />
         <a href={href} onClick={linkHandler(href)} className="entry-title">
           {practice.title}
         </a>

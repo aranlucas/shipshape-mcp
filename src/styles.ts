@@ -1,8 +1,8 @@
 export const STYLES_PATH = "/assets/shipshape.css" as const;
 
 /**
- * Styles for the few server-rendered pages (landing, sign-in, MCP consent,
- * privacy, 404). The dashboard bundle in src/ui uses the same chart palette.
+ * Styles for the few server-rendered pages (landing, sign-in, privacy,
+ * missing bundle, 404). The dashboard bundle in src/ui uses the same chart palette.
  */
 export const APP_CSS = `
 :root {
@@ -22,7 +22,7 @@ export const APP_CSS = `
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-h1, h2, p { margin: 0; text-wrap: pretty; }
+h1, p { margin: 0; text-wrap: pretty; }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -46,7 +46,7 @@ code { font-family: "Overpass Mono", ui-monospace, monospace; font-size: 0.92em;
 .consent-card { padding: clamp(1.5rem, 5vw, 2.25rem); border: 1px solid var(--rule); border-top: 3px solid var(--ink); background: #fff; }
 .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .consent-card h1, .legal-page h1 { margin-top: 1.75rem; font-size: clamp(1.75rem, 5vw, 2.25rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-.consent-card p, .consent-card li, .legal-page p { margin-top: 0.9rem; color: var(--sounding); }
+.consent-card p, .legal-page p { margin-top: 0.9rem; color: var(--sounding); }
 .legal-page { padding: clamp(2rem, 8vw, 5rem) 0; }
 .permission-note { padding: 0.7rem 0.9rem; border-left: 3px solid var(--rule); background: var(--shoal-soft); }
 .permission-note[role="alert"] { border-left-color: var(--hazard); background: #fbe9f3; color: var(--ink); }
