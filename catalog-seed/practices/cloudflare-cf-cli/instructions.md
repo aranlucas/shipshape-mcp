@@ -15,9 +15,15 @@ package.json or Cloudflare-project prerequisite. At the captured commit it reads
 
 The command recognizer supports direct calls, local binary paths, explicit
 pnpm/yarn exec or dlx, npm exec/npx, bun x/bunx, common env/exec wrappers and shell
-command lists. Comments and quoted prose are not invocation evidence. Ambiguous
-package aliases, indirect shells, command substitutions and reusable workflows
-require review. The check neither executes repository code nor follows arbitrary
+command lists. Comments and quoted prose are not invocation evidence. Literal
+metadata queries such as `test "$(uname -m)" = aarch64` and
+`node "$(dirname "$package")/cli.js"` can be recognized in data positions.
+Commands supplied through dynamic substitutions still require review.
+
+The same scan checks local reusable workflows at the evaluated commit.
+It reports findings on the called file. Missing or remote workflow targets,
+ambiguous package aliases and indirect shells require review.
+The check neither executes repository code nor follows arbitrary
 shell/JavaScript files, Dockerfiles or remote action implementations. A pass
 establishes absence only in the inspected declarations and recognized commands.
 

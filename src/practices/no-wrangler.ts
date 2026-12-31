@@ -145,8 +145,12 @@ function inspectSteps(value: ConfigValue | undefined): CheckOutcome[] {
   });
 }
 
-function inspectWorkflow(config: ConfigDocument, composite: boolean): CheckOutcome {
-  if (composite) {
+function inspectWorkflow(
+  config: ConfigDocument,
+  snapshot: RepoSnapshot,
+  path: string,
+): CheckOutcome {
+  if (!isWorkflowPath(path)) {
     const runs = config.runs;
 
     if (!isConfigObject(runs)) {
@@ -163,16 +167,33 @@ function inspectWorkflow(config: ConfigDocument, composite: boolean): CheckOutco
   }
 
   return summarize(
-    Object.values(jobs).flatMap((job) =>
-      job.uses !== undefined
-        ? [
-            {
-              state: "unknown" as const,
-              detail: "Reusable workflow usage requires review for Wrangler.",
-            },
-          ]
-        : inspectSteps(job.steps),
-    ),
+    Object.values(jobs).flatMap((job): CheckOutcome[] => {
+      if (job.uses === undefined) {
+        return inspectSteps(job.steps);
+      }
+
+      const reference = Reference.safeParse(job.uses).data;
+      const target = reference?.startsWith("./") ? reference.slice(2) : "";
+
+      // The repository-wide scan checks this exact file at the same commit,
+      // including its own calls. Never follow links or recurse through jobs.
+      if (
+        job.steps === undefined &&
+        isWorkflowPath(target) &&
+        target !== path &&
+        snapshot.tree?.paths.has(target)
+      ) {
+        return [];
+      }
+
+      return [
+        {
+          state: "unknown",
+          detail: "Reusable workflow usage requires review for Wrangler.",
+        },
+        ...(job.steps === undefined ? [] : inspectSteps(job.steps)),
+      ];
+    }),
   );
 }
 
@@ -197,7 +218,7 @@ function inspectFile(snapshot: RepoSnapshot, path: string): CheckOutcome {
 
   const outcome = isPackageManifestPath(path)
     ? inspectManifest(file.value)
-    : inspectWorkflow(file.value, !path.startsWith(".github/workflows/"));
+    : inspectWorkflow(file.value, snapshot, path);
 
   return { ...outcome, path };
 }

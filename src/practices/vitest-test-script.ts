@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { firstNonPassing, type CheckOutcome } from "./checks/result";
+import { packageScriptTarget } from "./package-script";
 import { readConfigFile } from "./repository-files";
 import { isPackageManifestPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
 
 const Manifest = z.object({
-  scripts: z.object({ test: z.string().trim().min(1), vitest: z.unknown().optional() }),
+  // Preserve non-string script names for shadowing checks without following them.
+  scripts: z.object({ test: z.string().trim().min(1) }).catchall(z.string().catch("")),
 });
 
 const DIRECT_VITEST =
@@ -34,19 +36,31 @@ function inspectManifest(snapshot: RepoSnapshot, path: string): CheckOutcome {
     return { state: "fail", path, detail: "Declare a non-empty scripts.test that runs Vitest." };
   }
 
-  const script = manifest.data.scripts.test;
+  const { scripts } = manifest.data;
+  const script = packageScriptTarget("test", scripts);
 
-  const invocation =
-    DIRECT_VITEST.exec(script) ??
-    (Object.hasOwn(manifest.data.scripts, "vitest") ? null : BUN_VITEST.exec(script));
+  const shadowed =
+    script &&
+    Object.hasOwn(scripts, "vitest") &&
+    (/^(?:pnpm|yarn) vitest(?: |$)/u.test(script) || BUN_VITEST.test(script));
+
+  if (!script || shadowed) {
+    return {
+      state: "unknown",
+      path,
+      detail: "Review the test script chain or shadowed Vitest executable.",
+    };
+  }
+
+  const invocation = DIRECT_VITEST.exec(script) ?? BUN_VITEST.exec(script);
 
   if (invocation) {
     return INFORMATION_ONLY.test(invocation[1] ?? "")
       ? { state: "fail", path, detail: "scripts.test only requests Vitest information or setup." }
-      : { state: "pass", path, detail: "scripts.test directly runs Vitest." };
+      : { state: "pass", path, detail: "scripts.test runs Vitest." };
   }
 
-  // Shell flow, wrappers and script aliases need review without executing repository code.
+  // Other shell flow and unsupported runners still need review.
   const needsReview =
     /[&|;\n\r`$<>\\'"(){}]|^\w+=|^(?:npm|pnpm|yarn|bun|node|sh|bash|env|cross-env)\b/u.test(script);
 

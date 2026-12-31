@@ -47,6 +47,30 @@ export function invokesShellCommand(source: string, pattern: RegExp): boolean {
   return pattern.test(command);
 }
 
+// Limit this exception to literal metadata queries used as data. A substitution
+// in command position, an unknown program or nested shell syntax needs review.
+const METADATA =
+  /^\$\((?:uname -[ms]|date \+%s|git rev-parse HEAD(?:\^[1-9])?|(?:dirname|basename) "\$[A-Za-z_]\w*"|mktemp -d "\$[A-Za-z_]\w*\/[\w.-]+")\)/u;
+
+function metadataLength(source: string, start: number, quote: number, offset: number): number {
+  // Bound both slices even for a long line with thousands of substitutions.
+  if (quote - start > 160) {
+    return 0;
+  }
+
+  const prefix = source.slice(start, quote).trimStart();
+
+  if (
+    !/^(?:(?:export )?[A-Za-z_]\w*=|node |(?:(?:if )?(?:test|\[)|printf|echo|cp) [^;&|()<>\\]*)$/u.test(
+      prefix,
+    )
+  ) {
+    return 0;
+  }
+
+  return METADATA.exec(source.slice(offset, offset + 128))?.[0].length ?? 0;
+}
+
 /**
  * Command substitutions the splitter cannot see into: `$(` inside double
  * quotes and backticks. Unquoted `$(…)` is already split into its own commands.
@@ -56,11 +80,21 @@ export function hidesCommandSubstitution(source: string): boolean {
   let escaped = false;
   let previous = "";
   let comment = false;
+  let start = 0;
+  let quoteStart = 0;
+  let query = false;
 
-  for (const character of source) {
+  for (let index = 0; index < source.length; index++) {
+    const character = source[index];
+
     if (comment) {
       // Quotes and backticks in a comment are text, not shell syntax.
       comment = character !== "\n";
+
+      if (!comment) {
+        start = index + 1;
+      }
+
       previous = character;
 
       continue;
@@ -78,8 +112,18 @@ export function hidesCommandSubstitution(source: string): boolean {
     } else if (character === "`" && quote !== "'") {
       return true;
     } else if (quote) {
-      if (quote === '"' && previous === "$" && character === "(") {
-        return true;
+      if (quote === '"' && character === "$" && source[index + 1] === "(") {
+        const length = metadataLength(source, start, quoteStart, index);
+
+        if (!length) {
+          return true;
+        }
+
+        index += length - 1;
+        previous = ")";
+        query = true;
+
+        continue;
       }
 
       if (character === quote) {
@@ -88,11 +132,14 @@ export function hidesCommandSubstitution(source: string): boolean {
     } else if (character === "#" && (!previous || /[\s;&|()]/u.test(previous))) {
       comment = true;
     } else if (character === "'" || character === '"') {
+      quoteStart = index;
       quote = character;
+    } else if (/[;&|()\n\r]/u.test(character)) {
+      start = index + 1;
     }
 
     previous = character;
   }
 
-  return false;
+  return query && quote !== "";
 }

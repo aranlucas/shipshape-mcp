@@ -110,6 +110,39 @@ describe("Portless local development", () => {
     expect(evaluate({ scripts: { dev }, devDependencies: portless }).state).toBe("unknown");
   });
 
+  it("recognizes a declared Vite build before a Varlock-wrapped Portless server", () => {
+    const scripts = {
+      dev: "pnpm run build:apps && varlock run --inject vars -- portless run vite",
+      "build:apps": "vite build --config vite.apps.config.ts && vite build --mode worker",
+    };
+
+    expect(evaluate({ scripts, devDependencies: portless }).state).toBe("pass");
+    expect(evaluate({ scripts }).state).toBe("fail");
+    expect(
+      evaluate({
+        scripts: { ...scripts, dev: "pnpm run build:apps && vite dev" },
+        devDependencies: portless,
+      }).state,
+    ).toBe("fail");
+  });
+
+  it.each([
+    "vite dev",
+    "vite build --watch",
+    "vite build && next dev",
+    "vite build; next dev",
+    "pnpm run dev",
+    "false",
+    "echo ready",
+    "tsc -w",
+    "tsc --watch=true",
+    "vite build || true",
+  ])("rejects unproven setup before Portless: %s", (build) => {
+    const scripts = { dev: "pnpm build && portless run vite", build };
+
+    expect(evaluate({ scripts, devDependencies: portless }).state).toBe("unknown");
+  });
+
   it("bounds cyclic and deep aliases", () => {
     expect(evaluate({ scripts: { dev: "pnpm dev" } }).state).toBe("unknown");
 
