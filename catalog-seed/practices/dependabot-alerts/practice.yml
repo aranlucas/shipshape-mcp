@@ -1,0 +1,9 @@
+version: 1
+id: dependabot-alerts
+title: Dependabot alerts
+summary: Enable alerts for vulnerable dependencies in public and private repositories.
+kind: settings
+checks:
+  - type: setting
+    key: dependabot_alerts_enabled
+    equals: true
