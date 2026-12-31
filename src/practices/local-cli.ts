@@ -53,15 +53,49 @@ function devInvocation(
 
   if (portless) {
     // Portless must wrap a web server, rather than help/version or a setup task.
-    return webServer(portless) ? "portless" : "unknown";
+    return webServer(portlessServer(portless)) ? "portless" : "unknown";
   }
 
   return webServer(binary) ? "web" : "unknown";
 }
 
+// Consume only documented flags before the server. Repeated names are aliases.
+function portlessServer(command: string): string {
+  const tokens = command.split(" ");
+  let hasPort = false;
+  let index = 0;
+
+  while (tokens[index]?.startsWith("--")) {
+    const flag = tokens[index];
+    const value = tokens[index + 1] ?? "";
+
+    if (flag === "--name") {
+      if (
+        value.length > 253 ||
+        !value.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))
+      ) {
+        return "";
+      }
+    } else if (
+      flag === "--app-port" &&
+      !hasPort &&
+      /^[1-9]\d{0,4}$/u.test(value) &&
+      Number(value) <= 65535
+    ) {
+      hasPort = true;
+    } else {
+      return "";
+    }
+
+    index += 2;
+  }
+
+  return tokens.slice(index).join(" ");
+}
+
 function webServer(command: string): boolean {
   return (
-    /^(?:vite(?: dev| serve)?(?= -|$)|(?:next|astro|nuxt|react-router|cf|wrangler) dev)(?: |$)/u.test(
+    /^(?:vite(?: dev| serve)?(?= -|$)|(?:next|astro|nuxt|react-router|cf|wrangler) dev|php spark serve)(?: |$)/u.test(
       command,
     ) && !/(?:^| )(?:--help|--version|-h|-v)(?: |$)/u.test(command)
   );

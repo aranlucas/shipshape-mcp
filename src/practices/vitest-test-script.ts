@@ -4,10 +4,16 @@ import { readConfigFile } from "./repository-files";
 import { isPackageManifestPath } from "./repository-paths";
 import type { RepoSnapshot } from "./snapshot";
 
-const Manifest = z.object({ scripts: z.object({ test: z.string().trim().min(1) }) });
+const Manifest = z.object({
+  scripts: z.object({ test: z.string().trim().min(1), vitest: z.unknown().optional() }),
+});
 
 const DIRECT_VITEST =
-  /^(?:vitest|pnpm(?:\s+exec)?\s+vitest|npx(?:\s+--no-install)?\s+vitest|npm\s+exec\s+(?:--\s+)?vitest|yarn(?:\s+exec)?\s+vitest|bunx\s+vitest|bun\s+x\s+vitest)((?:\s+[\w./=,:+@%-]+)*)$/u;
+  /^(?:vitest|pnpm(?:[ \t]+exec)?[ \t]+vitest|npx(?:[ \t]+--no-install)?[ \t]+vitest|npm[ \t]+exec[ \t]+(?:--[ \t]+)?vitest|yarn(?:[ \t]+exec)?[ \t]+vitest|bunx[ \t]+vitest|bun[ \t]+x[ \t]+vitest)((?:[ \t]+[\w./=,:+@%-]+)*)$/u;
+
+// Bun's native runner can load a checked-in environment fixture before Vitest.
+const BUN_VITEST =
+  /^bun(?:[ \t]+--env-file=[\w./-]+)*[ \t]+run[ \t]+--bun[ \t]+vitest((?:[ \t]+[\w./=,:+@%-]+)*)$/u;
 
 const INFORMATION_ONLY = /(?:^|\s)(?:--help|--version|-h|-v)(?:=|\s|$)|^\s*(?:list|init)(?:\s|$)/u;
 
@@ -29,7 +35,10 @@ function inspectManifest(snapshot: RepoSnapshot, path: string): CheckOutcome {
   }
 
   const script = manifest.data.scripts.test;
-  const invocation = DIRECT_VITEST.exec(script);
+
+  const invocation =
+    DIRECT_VITEST.exec(script) ??
+    (Object.hasOwn(manifest.data.scripts, "vitest") ? null : BUN_VITEST.exec(script));
 
   if (invocation) {
     return INFORMATION_ONLY.test(invocation[1] ?? "")

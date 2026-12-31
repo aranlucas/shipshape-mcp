@@ -88,6 +88,7 @@ const CheckDefinitionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("ci-required-checks") }),
   z.strictObject({ type: z.literal("ci-test-script") }),
   z.strictObject({ type: z.literal("pr-workflow-efficiency") }),
+  z.strictObject({ type: z.literal("package-manager-lock") }),
   z.strictObject({ type: z.literal("preferred-package-manager") }),
   z.strictObject({ type: z.literal("pnpm-setup") }),
   z.strictObject({ type: z.literal("vitest-test-script") }),
@@ -182,6 +183,7 @@ export const CheckSchema = CheckDefinitionSchema.transform((check) => {
     case "ci-required-checks":
     case "ci-test-script":
     case "pr-workflow-efficiency":
+    case "package-manager-lock":
     case "preferred-package-manager":
     case "pnpm-setup":
     case "dependabot-grouped":
@@ -332,6 +334,8 @@ export function checkLabel(check: Check): string {
       return "ci.yml runs the declared package test script";
     case "pr-workflow-efficiency":
       return "PR checks cancel superseded runs and skip draft jobs";
+    case "package-manager-lock":
+      return "Pin the root package manager and commit its matching lockfile";
     case "preferred-package-manager":
       return "Use pnpm or Bun instead of npm";
     case "pnpm-setup":

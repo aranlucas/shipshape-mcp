@@ -26,6 +26,11 @@ describe("Portless local development", () => {
     "varlock run -- portless run vite",
     "varlock run --inject vars -- portless run vite",
     "pnpm exec varlock run --inject vars -- portless run cf dev",
+    "portless run --name api.example vite dev",
+    "portless run --name one --name two vite",
+    "portless run --app-port 8080 php spark serve",
+    "varlock run --inject vars -- portless run --app-port 8787 cf dev",
+    "portless run --name service --app-port 65535 next dev",
   ])("accepts a default server with a local dependency: %s", (dev) => {
     expect(evaluate({ scripts: { dev }, devDependencies: portless }).state).toBe("pass");
   });
@@ -38,6 +43,7 @@ describe("Portless local development", () => {
     "cf dev",
     "wrangler dev",
     "varlock run --inject vars -- vite",
+    "php spark serve",
   ])("fails a default web server bypassing Portless: %s", (dev) => {
     expect(
       evaluate({
@@ -89,6 +95,15 @@ describe("Portless local development", () => {
     "portless run next dev --help",
     "portless run vite build",
     "portless run echo ready",
+    "portless run --app-port 0 next dev",
+    "portless run --app-port 65536 next dev",
+    "portless run --app-port 8000 --app-port 8001 vite",
+    "portless run --other 8080 vite",
+    "portless run --name --help next dev",
+    "portless run --name api..dev next dev",
+    "portless run --name api --app-port 8080 vite --version",
+    "portless run --app-port 8080 php spark migrate",
+    "portless run --app-port 8080 php spark serve -h",
     "pnpm dlx portless run vite",
     "PORT=3000 portless run next dev",
   ])("keeps unsupported or non-server commands unknown: %s", (dev) => {
