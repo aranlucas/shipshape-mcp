@@ -83,6 +83,7 @@ const BranchProtectionCheck = z.discriminatedUnion("key", [
 const CheckDefinitionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("portless-dev"), directory: RepoPath.default(".") }),
   z.strictObject({ type: z.literal("cloudflare-cf-cli") }),
+  z.strictObject({ type: z.literal("verify-skill") }),
   z.strictObject({ type: z.literal("infisical-varlock") }),
   z.strictObject({ type: z.literal("ci-required-checks") }),
   z.strictObject({ type: z.literal("ci-test-script") }),
@@ -174,6 +175,7 @@ export const CheckSchema = CheckDefinitionSchema.transform((check) => {
       };
     case "vitest-test-script":
     case "portless-dev":
+    case "verify-skill":
     case "infisical-varlock":
     case "cloudflare-cf-cli":
     case "required-package-scripts":
@@ -318,6 +320,8 @@ export function checkLabel(check: Check): string {
   switch (check.type) {
     case "portless-dev":
       return `Default web development uses local Portless in ${check.directory}`;
+    case "verify-skill":
+      return "A project verification skill has a name, description and instructions";
     case "infisical-varlock":
       return "Load Infisical secrets through the Varlock plugin";
     case "cloudflare-cf-cli":

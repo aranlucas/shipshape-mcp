@@ -166,6 +166,9 @@ describe("PR workflow efficiency", () => {
     "${{ github.workflow }}-${{ github.ref }}",
     "checks-${{ github.ref }}",
     "checks-${{ github.event.pull_request.number }}",
+    "checks-${{ github.event.pull_request.number || github.run_id }}",
+    "checks-${{ github.event.number || github.run_id }}",
+    "${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.number) || format('ci-run-{0}', github.run_id) }}",
   ])("accepts stable group %s", (group) => {
     expect(
       evaluate({ ...workflow(), concurrency: { group, "cancel-in-progress": true } }).state,
@@ -178,6 +181,9 @@ describe("PR workflow efficiency", () => {
     "${{ github.workflow }}",
     "checks-${{ github.sha }}",
     "checks-${{ github.run_id }}",
+    "checks-${{ github.run_id || github.event.number }}",
+    "checks-${{ github.event.pull_request.number || github.run_id }}-${{ github.sha }}",
+    "${{ github.event_name == 'push' && format('ci-pr-{0}', github.event.number) || format('ci-run-{0}', github.run_id) }}",
     "checks-${{ github.run_attempt }}",
     "checks-${{ github.event.pull_request.head.sha }}",
   ])("rejects unstable or incomplete group %s", (group) => {
@@ -335,6 +341,20 @@ describe("PR workflow efficiency", () => {
       expect(result.detail).toContain("collides");
     },
   );
+
+  it("detects colliding PR prefixes even if push fallbacks differ", () => {
+    const other = ".github/workflows/other.yml";
+    const first = workflow();
+    const second = workflow();
+
+    first.concurrency.group = "ci-pr-${{ github.event.pull_request.number || github.run_id }}";
+    second.concurrency.group =
+      "${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.number) || format('ci-run-{0}', github.run_id) }}";
+
+    expect(evaluateFiles({ [path]: stringify(first), [other]: stringify(second) }).state).toBe(
+      "fail",
+    );
+  });
 
   it("recognizes equivalent PR-number concurrency groups and distinct workflow names", () => {
     const other = ".github/workflows/other.yml";

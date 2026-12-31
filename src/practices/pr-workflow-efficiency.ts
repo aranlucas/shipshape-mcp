@@ -105,6 +105,33 @@ interface GroupInspection {
   key?: string;
 }
 
+// Evaluate only the PR branch of well-known expressions. A separate key on push
+// lets each release finish even when several commits reach the default branch.
+const PR_FORMAT =
+  /^\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*format\(\s*'([\w.-]+)\{0\}'\s*,\s*github\.event\.(?:pull_request\.)?number\s*\)\s*\|\|\s*format\(\s*'[\w.-]+\{0\}'\s*,\s*github\.run_id\s*\)\s*$/iu;
+
+const PR_NUMBER = "github.event.pull_request.number";
+
+function pullRequestGroup(value: string): string {
+  return value.replaceAll(/\$\{\{(.*?)\}\}/gsu, (token, expression: string) => {
+    const formatted = PR_FORMAT.exec(expression);
+
+    if (formatted) {
+      return `${formatted[1]}\${{ ${PR_NUMBER} }}`;
+    }
+
+    const context = expression.replaceAll(/\s/gu, "").toLowerCase();
+
+    if (
+      /^github\.event\.(?:pull_request\.)?number(?:\|\|github\.(?:run_id|ref))?$/u.test(context)
+    ) {
+      return `\${{ ${PR_NUMBER} }}`;
+    }
+
+    return token;
+  });
+}
+
 function inspectGroup(value: ConfigValue | undefined, name: string): GroupInspection {
   const parsed = z.string().trim().min(1).safeParse(value);
 
@@ -118,7 +145,7 @@ function inspectGroup(value: ConfigValue | undefined, name: string): GroupInspec
     };
   }
 
-  const text = parsed.data;
+  const text = pullRequestGroup(parsed.data);
   const expressions = [...text.matchAll(/\$\{\{(.*?)\}\}/gsu)];
   const contexts = expressions.map((match) => match[1].replaceAll(/\s/gu, "").toLowerCase());
   const literals = text.replaceAll(/\$\{\{.*?\}\}/gsu, "");
@@ -137,12 +164,7 @@ function inspectGroup(value: ConfigValue | undefined, name: string): GroupInspec
     };
   }
 
-  const supported = [
-    "github.workflow",
-    "github.ref",
-    "github.event.pull_request.number",
-    "github.event.pull_request.number||github.ref",
-  ];
+  const supported = ["github.workflow", "github.ref", PR_NUMBER];
 
   if (literals.includes("${{") || contexts.some((context) => !supported.includes(context))) {
     return {
@@ -171,12 +193,7 @@ function inspectGroup(value: ConfigValue | undefined, name: string): GroupInspec
     .replaceAll(/\$\{\{(.*?)\}\}/gsu, (_match, expression: string) => {
       const context = expression.replaceAll(/\s/gu, "").toLowerCase();
 
-      const prContext =
-        context === "github.event.pull_request.number||github.ref"
-          ? "github.event.pull_request.number"
-          : context;
-
-      return context === "github.workflow" ? name : `\${{${prContext}}}`;
+      return context === "github.workflow" ? name : `\${{${context}}}`;
     })
     .toLowerCase();
 

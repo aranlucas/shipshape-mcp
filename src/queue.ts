@@ -19,7 +19,12 @@ import {
 import { bundledBuiltIns } from "./practices/built-in";
 import { readStoredCatalog } from "./practices/catalog";
 import { evaluateRepository, EvaluationCooldown } from "./practices/evaluate";
-import { listRepositories, readResults, setResultsRetrying } from "./practices/store";
+import {
+  listRepositories,
+  needsBuiltInRefresh,
+  readResults,
+  setResultsRetrying,
+} from "./practices/store";
 
 export async function enqueueRepositories(
   env: AppEnv,
@@ -159,7 +164,7 @@ export async function requeueIfBuiltInsChanged(env: AppEnv): Promise<void> {
 
   const builtIns = bundledBuiltIns();
 
-  if (builtIns.practices.length === 0) {
+  if (builtIns.practices.length === 0 || !(await needsBuiltInRefresh(env.DB, builtIns.version))) {
     return;
   }
 

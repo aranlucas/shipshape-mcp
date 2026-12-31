@@ -17,6 +17,7 @@ const fileWorkflowPracticeIds = new Set<string>([
   "portless-local-dev",
   "cloudflare-cf-cli",
   "infisical-varlock",
+  "verify-skill",
   "preferred-package-manager",
   "pnpm-setup",
   "vitest-test-script",

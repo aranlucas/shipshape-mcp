@@ -192,6 +192,25 @@ describe("filesNeeded", () => {
 });
 
 describe("takeSnapshot API reads", () => {
+  it("reads verification entry points at the captured head without following instructions or links", async () => {
+    const root = ".agents/skills/verify/SKILL.md";
+    const app = `apps/web/${root}`;
+
+    const contents = {
+      [root]: { content: "[more](private.md)" },
+      [app]: { content: "Run the local demo" },
+      "private.md": { content: "never read" },
+      ".agents/skills/other/SKILL.md": { content: "never read" },
+    };
+
+    const fixture = snapshotClient({ treePaths: Object.keys(contents), contents });
+    const selected = check({ type: "verify-skill" });
+    const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [practice([selected])]);
+
+    expect([...snapshot.files.keys()].toSorted()).toEqual([root, app]);
+    expectContentReadsAtHead(fixture);
+  });
+
   it("reads only tracked schemas and package manifests for Infisical", async () => {
     const contents = {
       "package.json": { content: "{}" },

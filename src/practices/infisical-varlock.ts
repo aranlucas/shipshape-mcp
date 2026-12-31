@@ -4,6 +4,7 @@ import {
   ParsedEnvSpecKeyValuePair,
   ParsedEnvSpecStaticValue,
   type ParsedEnvSpecConfigItemValue,
+  type ParsedEnvSpecDecorator,
 } from "@env-spec/parser";
 import { z } from "zod";
 import { firstNonPassing, type CheckOutcome } from "./checks/result";
@@ -44,7 +45,61 @@ function resolvesSecret(value: ParsedEnvSpecConfigItemValue | undefined): boolea
   );
 }
 
+// Only inspect declarations. Authentication may use an identity instead of a client secret.
+function flag(decorators: ParsedEnvSpecDecorator[], name: string): boolean | "unknown" | undefined {
+  const matches = decorators.filter((item) => item.name === name);
+  const [match] = matches;
+
+  if (!match) {
+    return undefined;
+  }
+
+  const args = match.bareFnArgs?.values;
+  const value = args?.length === 1 ? args[0] : match.value;
+
+  if (matches.length !== 1 || !(value instanceof ParsedEnvSpecStaticValue)) {
+    return "unknown";
+  }
+
+  return z.boolean().safeParse(value.value).data ?? "unknown";
+}
+
+function credentialPolicy(
+  file: ReturnType<typeof parseEnvSpecDotEnvFile>,
+): CheckOutcome | undefined {
+  const defaultSensitive = flag(file.decoratorsArray, "defaultSensitive");
+
+  const requirements = file.configItems.flatMap((item) => {
+    if (item.key !== "INFISICAL_CLIENT_ID" && item.key !== "INFISICAL_CLIENT_SECRET") {
+      return [];
+    }
+
+    const internal = flag(item.decoratorsArray, "internal");
+
+    if (item.key === "INFISICAL_CLIENT_ID") {
+      return [internal];
+    }
+
+    return [internal, flag(item.decoratorsArray, "sensitive") ?? defaultSensitive];
+  });
+
+  if (requirements.some((setting) => !setting)) {
+    return {
+      state: "fail",
+      detail:
+        "Mark declared Infisical client credentials @internal and the client secret @sensitive or use @defaultSensitive.",
+    };
+  }
+
+  if (requirements.includes("unknown")) {
+    return { state: "unknown", detail: "Review dynamic or duplicate Infisical credential flags." };
+  }
+
+  return undefined;
+}
+
 interface SchemaFacts {
+  credentials: CheckOutcome | undefined;
   registered: boolean;
   versioned: boolean;
   initialized: boolean;
@@ -113,6 +168,7 @@ function schemaFacts(source: string): SchemaFacts | "import" | null {
   );
 
   return {
+    credentials: credentialPolicy(file),
     registered,
     versioned,
     initialized,
@@ -236,6 +292,10 @@ function checkSchema(
           ? "Initialize @initInfisical with projectId and environment in the schema header."
           : "Resolve secrets through infisical() or @setValuesBulk(infisicalBulk()).",
     };
+  }
+
+  if (facts.credentials) {
+    return { ...facts.credentials, path };
   }
 
   const ancestors: Package[] = [];

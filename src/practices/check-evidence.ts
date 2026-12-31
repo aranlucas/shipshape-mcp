@@ -4,6 +4,7 @@ export const CHECK_EVIDENCE = {
   "portless-dev": "file",
   "cloudflare-cf-cli": "file",
   "infisical-varlock": "file",
+  "verify-skill": "file",
   "ci-required-checks": "file",
   "ci-test-script": "file",
   "pr-workflow-efficiency": "file",

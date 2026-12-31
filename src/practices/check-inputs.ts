@@ -8,6 +8,7 @@ export const ACTION_MARKER = "**/action.yml";
 export const WORKFLOW_MARKER = ".github/workflows/*";
 export const PACKAGE_MARKER = "**/package.json";
 export const ENV_SCHEMA_MARKER = "**/.env.schema";
+export const VERIFY_SKILL_MARKER = "**/.agents/skills/verify/SKILL.md";
 
 export function snapshotInputs(practices: Practice[], defaultBranch: string) {
   const checks = practices.flatMap((practice) => practice.checks);
@@ -49,6 +50,7 @@ function checkFilePath(check: Check): string | null {
     case "dependency":
       return check.file;
     case "branch-protection":
+    case "verify-skill":
     case "infisical-varlock":
     case "cloudflare-cf-cli":
     case "file-exists":
@@ -137,6 +139,12 @@ export function filesNeeded(practices: Practice[]): string[] {
   ) {
     paths.add(PACKAGE_MARKER);
     paths.add(ENV_SCHEMA_MARKER);
+  }
+
+  if (
+    practices.some((practice) => practice.checks.some((check) => check.type === "verify-skill"))
+  ) {
+    paths.add(VERIFY_SKILL_MARKER);
   }
 
   return [...paths];
