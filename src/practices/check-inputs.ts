@@ -7,6 +7,7 @@ import { CI_WORKFLOW_PATH } from "./ci-required-checks";
 export const ACTION_MARKER = "**/action.yml";
 export const WORKFLOW_MARKER = ".github/workflows/*";
 export const PACKAGE_MARKER = "**/package.json";
+export const ENV_SCHEMA_MARKER = "**/.env.schema";
 
 export function snapshotInputs(practices: Practice[], defaultBranch: string) {
   const checks = practices.flatMap((practice) => practice.checks);
@@ -14,8 +15,10 @@ export function snapshotInputs(practices: Practice[], defaultBranch: string) {
   return {
     files: filesNeeded(practices),
     tree:
-      practices.some((practice) => Boolean(practice.appliesTo.hasFiles?.length)) ||
-      checks.some((check) => hasFileEvidence(check.type)),
+      practices.some(
+        (practice) =>
+          Boolean(practice.appliesTo.hasFiles?.length) || practice.appliesTo.usesInfisical,
+      ) || checks.some((check) => hasFileEvidence(check.type)),
     settings: checks.some((check) => CHECK_EVIDENCE[check.type] === "settings"),
     branches: new Set(
       checks.flatMap((check) =>
@@ -46,6 +49,7 @@ function checkFilePath(check: Check): string | null {
     case "dependency":
       return check.file;
     case "branch-protection":
+    case "infisical-varlock":
     case "cloudflare-cf-cli":
     case "file-exists":
     case "husky-lint-staged":
@@ -121,6 +125,18 @@ export function filesNeeded(practices: Practice[]): string[] {
         paths.add(WORKFLOW_MARKER);
       }
     }
+  }
+
+  // Keep new inputs behind existing ones in the shared content-read budget.
+  if (
+    practices.some(
+      (practice) =>
+        practice.appliesTo.usesInfisical ??
+        practice.checks.some((check) => check.type === "infisical-varlock"),
+    )
+  ) {
+    paths.add(PACKAGE_MARKER);
+    paths.add(ENV_SCHEMA_MARKER);
   }
 
   return [...paths];

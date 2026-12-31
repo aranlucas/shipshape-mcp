@@ -281,6 +281,33 @@ afterEach(() => {
 });
 
 describe("evaluateRepository", () => {
+  it("evaluates a standalone Infisical schema without persisting its source", async () => {
+    const practice = validPractice("infisical-varlock", "files", [{ type: "infisical-varlock" }], {
+      usesInfisical: true,
+    });
+
+    await seed(catalog([practice]));
+
+    const fileContent = [
+      "# @plugin(@varlock/infisical-plugin@2.1.3)",
+      "# @initInfisical(projectId=demo, environment=dev, identityId=$LOGIN)",
+      "# ---",
+      "KEY=infisical()",
+      "DEFAULT=must-stay-local",
+    ].join("\n");
+
+    mockGitHub({ treePaths: ["app/.env.schema"], fileContent });
+    await evaluateRepository(appEnv, repoName);
+
+    const results = await readResults(appEnv.DB, repoName);
+    expect(results[0]?.cell.state).toBe("pass");
+    expect(JSON.stringify(results)).not.toContain("must-stay-local");
+
+    const cached = await appEnv.DB.prepare("SELECT resource FROM github_snapshot_cache").all();
+    expect(cached.results).toHaveLength(1);
+    expect(cached.results[0]?.resource).toMatch(/:tree$/u);
+  });
+
   it("shares immutable GitHub inputs between separate practice evaluations", async () => {
     await seed(
       catalog([

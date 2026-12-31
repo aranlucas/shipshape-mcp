@@ -21,6 +21,7 @@ describe("inspection evidence links", () => {
   it.each([
     ["portless-dev", "apps/web/package.json"],
     ["cloudflare-cf-cli", "apps/web/package.json"],
+    ["infisical-varlock", "apps/web/.env.schema"],
     ["vitest-test-script", "apps/web/package.json"],
     ["required-package-scripts", "packages/core/package.json"],
     ["oxforge-format", "oxfmt.config.ts"],

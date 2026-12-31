@@ -16,6 +16,7 @@ const seedRoot = join(repositoryRoot, "catalog-seed", "practices");
 const fileWorkflowPracticeIds = new Set<string>([
   "portless-local-dev",
   "cloudflare-cf-cli",
+  "infisical-varlock",
   "preferred-package-manager",
   "pnpm-setup",
   "vitest-test-script",
@@ -270,7 +271,9 @@ jobs:
     const snapshot = repositorySnapshot();
     const seeds = seedPractices();
 
-    expect(seeds.filter((seed) => fileWorkflowPracticeIds.has(seed.parsed.id))).toHaveLength(13);
+    expect(seeds.filter((seed) => fileWorkflowPracticeIds.has(seed.parsed.id))).toHaveLength(
+      fileWorkflowPracticeIds.size,
+    );
 
     for (const seed of seeds) {
       if (!fileWorkflowPracticeIds.has(seed.parsed.id)) {

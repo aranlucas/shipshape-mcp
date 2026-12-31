@@ -1,0 +1,9 @@
+version: 1
+id: infisical-varlock
+title: Load Infisical secrets through Varlock
+summary: Register and initialize the Infisical plugin in each tracked Varlock schema that uses Infisical, resolve secrets, and wire the local package entry point.
+kind: files
+appliesTo:
+  usesInfisical: true
+checks:
+  - type: infisical-varlock
