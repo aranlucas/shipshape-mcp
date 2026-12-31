@@ -4,12 +4,14 @@ Make it the default `dev` command: for example, `portless run next dev` or
 backup dev scripts and wrapper scripts when the underlying tool can run directly.
 Preserve preparation steps that the application actually needs.
 
-The `portless-dev` check reads `package.json` at the evaluated commit. It recognizes
-Next.js, Vite, Astro, Nuxt, React Router, cf and Wrangler development servers,
-direct local executable runners, `exec`, and simple package-script aliases (at
-most eight). A default web server without Portless or a Portless command without
-a local dev dependency fails. A Portless script under a different name does not
-satisfy the default `dev` requirement.
+The `portless-dev` check reads `package.json` at the evaluated commit. It
+recognizes Next.js, Vite, Astro, Nuxt, React Router, CodeIgniter’s
+`php spark serve`, cf and Wrangler development servers. It follows local
+executable runners, `exec` and up to eight simple package-script aliases.
+Use `--name` for a local hostname or `--app-port` with a port from 1 to 65535
+before the server command. A default web server without Portless or a
+Portless command without a local dev dependency fails. A Portless script
+under a different name does not satisfy the default `dev` requirement.
 
 Packages without `scripts.dev` pass with an explicit no-server diagnostic;
 libraries do not need an invented dev server. Custom commands, native/mobile

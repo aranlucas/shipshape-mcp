@@ -39,6 +39,9 @@ describe("Vitest test scripts", () => {
     "yarn exec vitest run",
     "bunx vitest run",
     "bun x vitest run",
+    "bun run --bun vitest run",
+    "bun --env-file=.env.example run --bun vitest run --configLoader=native",
+    "bun --env-file=../../.env.example run --bun vitest run --configLoader=native --root ../.. --config vitest.config.ts packages/db/test",
   ])("accepts direct Vitest execution: %s", (test) => {
     expect(inspect({ scripts: { test } }).state).toBe("pass");
   });
@@ -56,12 +59,20 @@ describe("Vitest test scripts", () => {
     "vitest -v",
     "vitest list",
     "vitest init browser",
+    "bun --env-file=.env.example run --bun vitest --help",
+    "bun run --bun vitest list",
   ])("does not credit another command or information-only invocation: %s", (test) => {
     expect(inspect({ scripts: { test } }).state).toBe("fail");
   });
 
   it.each([
     "pnpm run test:unit",
+    "bun --env-file=$ENV run --bun vitest run",
+    "bun run --bun vitest run || true",
+    "bun --env-file=.env run --bun vitest run && echo done",
+    "bun run --bun echo vitest run",
+    "pnpm exec vitest run\nfalse",
+    "vitest run\necho done",
     "node scripts/test.mjs",
     "echo 'vitest run'",
     "vitest run || true",
@@ -71,6 +82,12 @@ describe("Vitest test scripts", () => {
     "vitest run --config 'vitest.config.ts'",
   ])("leaves indirect or complex scripts for review: %s", (test) => {
     expect(inspect({ scripts: { test } }).state).toBe("unknown");
+  });
+
+  it("keeps a shadowing package script under review", () => {
+    const scripts = { test: "bun run --bun vitest run", vitest: "echo skipped" };
+
+    expect(inspect({ scripts }).state).toBe("unknown");
   });
 
   it("checks nested packages even without a root manifest or JavaScript language", () => {

@@ -35,6 +35,8 @@ export function snapshotInputs(practices: Practice[], defaultBranch: string) {
 
 function checkFilePath(check: Check): string | null {
   switch (check.type) {
+    case "package-manager-lock":
+      return "package.json";
     case "portless-dev":
       return joinPath(check.directory, "package.json");
     case "ci-required-checks":

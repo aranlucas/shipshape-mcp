@@ -22,6 +22,7 @@ import { inspectRequiredPackageScripts } from "./required-package-scripts";
 import type { Check } from "./schema";
 import { inspectOxforge, inspectOxforgeFormat, inspectDependabot } from "./semantic-checks";
 import type { RepoSnapshot } from "./snapshot";
+import { inspectManagerLock } from "./package-manager-lock";
 import { inspectPackageManager, inspectPnpmSetup } from "./package-manager";
 
 function inspectCheck(
@@ -44,6 +45,8 @@ function inspectCheck(
       return inspectCiTestScript(snapshot);
     case "pr-workflow-efficiency":
       return inspectPrWorkflowEfficiency(snapshot);
+    case "package-manager-lock":
+      return inspectManagerLock(snapshot);
     case "preferred-package-manager":
       return inspectPackageManager(snapshot);
     case "pnpm-setup":

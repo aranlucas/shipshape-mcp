@@ -21,6 +21,7 @@ export const CHECK_EVIDENCE = {
   "oxforge-format": "file",
   "dependabot-grouped": "file",
   "husky-lint-staged": "file",
+  "package-manager-lock": "file",
   "preferred-package-manager": "file",
   "pnpm-setup": "file",
   setting: "settings",
