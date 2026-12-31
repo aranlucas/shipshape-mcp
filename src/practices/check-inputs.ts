@@ -18,7 +18,9 @@ export function snapshotInputs(practices: Practice[], defaultBranch: string) {
     tree:
       practices.some(
         (practice) =>
-          Boolean(practice.appliesTo.hasFiles?.length) || practice.appliesTo.usesInfisical,
+          Boolean(practice.appliesTo.hasFiles?.length) ||
+          Boolean(practice.appliesTo.usesInfisical) ||
+          practice.appliesTo.hasCloudflarePublicAssets,
       ) || checks.some((check) => hasFileEvidence(check.type)),
     settings: checks.some((check) => CHECK_EVIDENCE[check.type] === "settings"),
     branches: new Set(
@@ -55,6 +57,7 @@ function checkFilePath(check: Check): string | null {
     case "verify-skill":
     case "infisical-varlock":
     case "cloudflare-cf-cli":
+    case "cloudflare-public-assets":
     case "file-exists":
     case "husky-lint-staged":
     case "oxforge":

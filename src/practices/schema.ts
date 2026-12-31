@@ -83,6 +83,7 @@ const BranchProtectionCheck = z.discriminatedUnion("key", [
 const CheckDefinitionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("portless-dev"), directory: RepoPath.default(".") }),
   z.strictObject({ type: z.literal("cloudflare-cf-cli") }),
+  z.strictObject({ type: z.literal("cloudflare-public-assets") }),
   z.strictObject({ type: z.literal("verify-skill") }),
   z.strictObject({ type: z.literal("infisical-varlock") }),
   z.strictObject({ type: z.literal("ci-required-checks") }),
@@ -179,6 +180,7 @@ export const CheckSchema = CheckDefinitionSchema.transform((check) => {
     case "verify-skill":
     case "infisical-varlock":
     case "cloudflare-cf-cli":
+    case "cloudflare-public-assets":
     case "required-package-scripts":
     case "ci-required-checks":
     case "ci-test-script":
@@ -208,6 +210,7 @@ const AppliesToSchema = z.strictObject({
   languages: z.array(z.string()).optional(),
   hasFiles: z.array(RepoPath).optional(),
   usesInfisical: z.literal(true).optional(),
+  hasCloudflarePublicAssets: z.literal(true).optional(),
   include: z.array(z.string()).default(["*"]),
   exclude: z.array(z.string()).default([]),
   archived: z.boolean().default(false),
@@ -328,6 +331,8 @@ export function checkLabel(check: Check): string {
       return "Load Infisical secrets through the Varlock plugin";
     case "cloudflare-cf-cli":
       return "No direct Wrangler dependencies or CLI usage in manifests and workflows";
+    case "cloudflare-public-assets":
+      return "Tracked public files beside a Workers config are at most 25 MiB each";
     case "ci-required-checks":
       return "ci.yml jobs are required status checks on the default branch";
     case "ci-test-script":
