@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CheckOutcome } from "./checks/result";
 import { joinPath } from "./lint-config";
+import { packageScriptTarget } from "./package-script";
 import { readConfigFile, unreadableOutcome } from "./repository-files";
 import type { Check } from "./schema";
 import type { RepoSnapshot } from "./snapshot";
@@ -24,28 +25,13 @@ const ENV_WRAPPER =
 
 const LOCAL_RUNNER = /^(?:(?:pnpm|yarn) exec |npm exec -- |bun x )/u;
 
-/** Resolve only simple aliases and commands; repository scripts are never executed. */
-function devInvocation(
-  source: string,
-  scripts: Readonly<Record<string, string>>,
-  visited: string[] = [],
-): Invocation {
-  const command = source
-    .trim()
-    .replaceAll(/[ \t]+/gu, " ")
-    .replace(/^exec /u, "")
-    .replace(ENV_WRAPPER, "");
+function devInvocation(scripts: PackageManifest["scripts"]): Invocation {
+  const command = packageScriptTarget("dev", scripts, (step) =>
+    step.replace(/^exec /u, "").replace(ENV_WRAPPER, ""),
+  );
 
   if (!command || !/^[\w@./:= -]+$/u.test(command)) {
     return "unknown";
-  }
-
-  const alias = /^(?:npm run |(?:pnpm|yarn|bun) (?:run )?)([\w:.-]+)$/u.exec(command)?.[1];
-
-  if (alias && Object.hasOwn(scripts, alias)) {
-    return visited.includes(alias) || visited.length >= 8
-      ? "unknown"
-      : devInvocation(scripts[alias], scripts, [...visited, alias]);
   }
 
   const binary = command.replace(LOCAL_RUNNER, "");
@@ -108,7 +94,7 @@ function inspectPortless(manifest: PackageManifest): CheckOutcome {
     return { state: "pass", detail: "No scripts.dev declared; no default web server to check." };
   }
 
-  const invocation = devInvocation(dev, manifest.scripts);
+  const invocation = devInvocation(manifest.scripts);
 
   if (invocation === "unknown") {
     return {

@@ -122,6 +122,49 @@ describe("Wrangler absence policy", () => {
     expect(inspect({ "package.json": script(command) }).state).toBe("pass");
   });
 
+  it.each([
+    'node "$(dirname "$package")/cli.js" install chromium',
+    'cli="$(dirname "$package")/cli.js"',
+    'cp "$archive" "$dir/$(basename "$archive")"',
+    'if [ "$(uname -s)/$(uname -m)" = "Linux/aarch64" ]; then echo ready; fi',
+    'test "$(uname -m)" = aarch64',
+    'printf "%s" "$(date +%s)"',
+    'echo "head=$(git rev-parse HEAD)"',
+    'if [ "$(git rev-parse HEAD^1)" = "$BASE" ]; then cf deploy; fi',
+    'HOME="$(mktemp -d "$RUNNER_TEMP/home.XXXXXX")"',
+  ])("distinguishes literal metadata arguments from hidden commands: %s", (command) => {
+    expect(inspect({ "package.json": script(command) }).state).toBe("pass");
+  });
+
+  it.each([
+    '"$(basename "$tool")" deploy',
+    'exec "$(dirname "$tool")/wrangler" deploy',
+    'echo ok && "$(basename "$tool")" deploy',
+    'echo "$(dirname "$(echo bin)")"',
+    'echo "$(uname -m; wrangler dev)"',
+    'echo "$(uname -m)" "$(wrangler whoami)"',
+    'echo "$(git rev-parse HEAD)$(wrangler whoami)"',
+    'echo "$(date +%s)" | "$(basename "$tool")" deploy',
+    'echo "$(date +%s)"\n# a comment\n"$(uname -m)"',
+    'echo "$(dirname "$x")$(eval ls)"',
+    'output="$(dirname "$x")`wrangler dev`"',
+    'echo "$(dirname "$x")" "$(dirname "$x" --exec wrangler)"',
+    'echo "$(date +%s)',
+    'echo "$(date +%s )"',
+  ])(
+    "keeps dynamic, executable, nested or incomplete substitutions under review: %s",
+    (command) => {
+      expect(inspect({ "package.json": script(command) }).state).toBe("unknown");
+    },
+  );
+
+  it.each([
+    'node "$(dirname "$package")/cli.js" && wrangler deploy',
+    'echo "$(dirname "$(wrangler deploy)")"',
+  ])("still detects direct invocations in and after metadata queries: %s", (command) => {
+    expect(inspect({ "package.json": script(command) }).state).toBe("fail");
+  });
+
   it("rejects Wrangler inside an unquoted command substitution", () => {
     expect(inspect({ "package.json": script("url=$(wrangler deploy)") }).state).toBe("fail");
   });
@@ -201,6 +244,62 @@ describe("Wrangler absence policy", () => {
           "# uses: cloudflare/wrangler-action@v3\nenv:\n  run: wrangler deploy\njobs:\n  deploy:\n    steps:\n      - run: cf deploy\n      - uses: actions/checkout@v6\n        with:\n          run: wrangler deploy\n",
       }).state,
     ).toBe("pass");
+  });
+
+  it("checks local reusable workflows through the existing repository scan", () => {
+    const caller = {
+      ".github/workflows/ci.yml": "jobs:\n  test:\n    uses: ./.github/workflows/test.yaml\n",
+    };
+
+    const path = ".github/workflows/test.yaml";
+    const run = "on: workflow_call\njobs:\n  local:\n    steps:\n      - run: ";
+
+    expect(inspect({ ...caller, [path]: run + "cf build" }).state).toBe("pass");
+    expect(inspect({ ...caller, [path]: run + "wrangler deploy" })).toMatchObject({
+      state: "fail",
+      path,
+    });
+    expect(inspect(caller).state).toBe("unknown");
+    expect(inspect({ ...caller, [path]: { error: "HTTP 403" } }).state).toBe("unknown");
+    expect(inspect({ ...caller, [path]: run + "cf build" }, { truncated: true }).state).toBe(
+      "unknown",
+    );
+  });
+
+  it("keeps a remote call inside a local workflow under review", () => {
+    const path = ".github/workflows/deploy.yml";
+
+    expect(
+      inspect({
+        ".github/workflows/ci.yml": "jobs:\n  a:\n    uses: ./" + path,
+        [path]: "jobs:\n  b:\n    uses: org/other/.github/workflows/b.yml@main",
+      }),
+    ).toMatchObject({ state: "unknown", path });
+  });
+
+  it("does not let job.uses mask an explicit local invocation", () => {
+    expect(
+      inspect({
+        ".github/workflows/ci.yml":
+          "jobs:\n  a:\n    uses: ./.github/workflows/unit.yml\n    steps:\n      - run: wrangler dev",
+        ".github/workflows/unit.yml": "jobs:\n  b:\n    steps:\n      - run: cf build",
+      }).state,
+    ).toBe("fail");
+  });
+
+  it.each([
+    "./.github/workflows/ci.yml",
+    "./.github/workflows/test.yml@another-ref",
+    "./.github/workflows/sub/test.yml",
+    "./examples/test.yml",
+    "./.github/workflows/../test.yml",
+  ])("keeps unresolved calls unknown: %s", (uses) => {
+    expect(
+      inspect({
+        ".github/workflows/ci.yml": "jobs:\n  check:\n    uses: " + uses,
+        ".github/workflows/test.yml": "jobs:\n  test:\n    steps:\n      - run: cf deploy",
+      }).state,
+    ).toBe("unknown");
   });
 
   it("keeps reusable workflow implementations unknown", () => {

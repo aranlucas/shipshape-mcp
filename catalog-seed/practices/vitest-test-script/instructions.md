@@ -5,10 +5,16 @@ and install Vitest using the repository's package manager.
 Direct Vitest commands and npm, pnpm, Yarn, and Bun executable runners are
 supported, including Vitest options. Bun projects can use
 `bun --env-file=.env.example run --bun vitest run --configLoader=native`.
-For that Bun invocation, a package script named `vitest` can shadow the binary
-and requires review. Help, version, list and initialization commands do not
-run tests. Script aliases, wrappers and compound shell commands require review.
-The evaluator never executes repository code.
+A package script named `vitest` can shadow a Bun, pnpm or Yarn shortcut.
+Use an explicit binary runner if the name is ambiguous. Help, version, list
+and initialization commands do not run tests.
+
+The evaluator follows up to eight local `run` aliases and pnpm `test:*`
+shortcuts. It also recognizes up to eight declared preparation scripts joined
+with `&&` before the final command. It checks their bodies for simple Vite
+build, TypeScript, Oxlint, Oxfmt check or Knip commands. Missing targets,
+cycles, watch processes in setup, workspace selection, fallback commands
+and other shell flow require review. No repository code is executed.
 
 All tracked manifests are checked regardless of language, directory, or private
 status. A repository with no manifests passes. Unreadable or malformed JSON,

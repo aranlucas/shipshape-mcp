@@ -84,6 +84,82 @@ describe("Vitest test scripts", () => {
     expect(inspect({ scripts: { test } }).state).toBe("unknown");
   });
 
+  it.each([
+    "pnpm run test:unit",
+    "pnpm test:unit",
+    "yarn run test:unit",
+    "bun run test:unit",
+    "npm run test:unit",
+    "pnpm run build:apps && pnpm run test:unit",
+    "pnpm lint && pnpm typecheck && pnpm format:check && pnpm test:unit",
+  ])("follows local scripts through finite preparation steps: %s", (test) => {
+    const scripts = {
+      test,
+      "test:unit": "pnpm run unit",
+      unit: "vitest run --project worker",
+      "build:apps": "vite build --config vite.apps.config.ts",
+      lint: "oxlint && knip",
+      typecheck: "tsc -p tsconfig.json --noEmit",
+      "format:check": "oxfmt --check",
+    };
+
+    expect(inspect({ scripts }).state).toBe("pass");
+  });
+
+  it.each([
+    "pnpm run missing",
+    "pnpm run test",
+    "pnpm run cycle",
+    "pnpm run ignored",
+    "pnpm run constructor",
+    "pnpm run test:unit -- --help",
+    "pnpm run prepare && vitest run",
+    "pnpm run watch && vitest run",
+    "pnpm run unknown && vitest run",
+    "pnpm run test:unit || true",
+    "pnpm run test:unit && true",
+    "pnpm run test:unit\ntrue",
+    "pnpm vitest run",
+    "yarn vitest",
+    "pnpm exec",
+  ])("leaves ambiguous and shadowed package commands for review: %s", (test) => {
+    const scripts = {
+      test,
+      "test:unit": "vitest run",
+      cycle: "npm run test",
+      ignored: 42,
+      prepare: "echo ok && exit 1",
+      watch: "tsc --watch",
+      vitest: "echo skipped",
+      exec: "vitest run",
+    };
+
+    expect(inspect({ scripts }).state).toBe("unknown");
+  });
+
+  it("limits alias depth and the number of preparatory steps", () => {
+    const aliases = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => ["t" + i, "pnpm run t" + (i + 1)]),
+    );
+
+    const scripts = { ...aliases, t8: "vitest run", lint: "oxlint" };
+
+    expect(inspect({ scripts: { ...scripts, test: "pnpm run t1" } }).state).toBe("pass");
+    expect(inspect({ scripts: { ...scripts, test: "pnpm run t0" } }).state).toBe("unknown");
+    const test = "pnpm lint && ".repeat(9) + "vitest run";
+
+    expect(inspect({ scripts: { ...scripts, test } }).state).toBe("unknown");
+  });
+
+  it("keeps explicit binary runs separate from package-script aliases", () => {
+    const scripts = { test: "pnpm exec vitest run", vitest: "echo ignored" };
+    expect(inspect({ scripts }).state).toBe("pass");
+    expect(inspect({ scripts: { test: "pnpm run unit", unit: "vitest --version" } }).state).toBe(
+      "fail",
+    );
+    expect(inspect({ scripts: { test: "pnpm run unit", unit: "jest" } }).state).toBe("fail");
+  });
+
   it("keeps a shadowing package script under review", () => {
     const scripts = { test: "bun run --bun vitest run", vitest: "echo skipped" };
 

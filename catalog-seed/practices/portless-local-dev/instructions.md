@@ -13,9 +13,14 @@ before the server command. A default web server without Portless or a
 Portless command without a local dev dependency fails. A Portless script
 under a different name does not satisfy the default `dev` requirement.
 
-Packages without `scripts.dev` pass with an explicit no-server diagnostic;
-libraries do not need an invented dev server. Custom commands, native/mobile
-servers, compound setup, remote runners and unsupported flags require review.
+The check can follow up to eight declared preparation scripts joined with
+`&&` before the server. For example, `pnpm run build:apps && portless run vite`
+works when `build:apps` runs `vite build`. The evaluator checks the script body.
+A name such as `build` alone provides no evidence that the command finishes.
+
+Packages without `scripts.dev` pass with an explicit no-server diagnostic.
+Libraries do not need an invented dev server. Custom commands, native/mobile
+servers, watch processes in setup, remote runners and unsupported flags require review.
 Approve native exceptions through `appliesTo.exclude`. For monorepos, add checks
 with `directory` set to each web package; each checked directory must declare its
 own Portless dev dependency. The default check inspects the root package only.
