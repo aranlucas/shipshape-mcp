@@ -1,5 +1,6 @@
 import type { CheckResult } from "../api/contract";
 import { inspectLocalCli } from "./local-cli";
+import { inspectVerifySkill } from "./verify-skill";
 import { inspectInfisicalVarlock } from "./infisical-varlock";
 import { inspectNoWrangler } from "./no-wrangler";
 import { inspectCiRequiredChecks } from "./ci-required-checks";
@@ -31,6 +32,8 @@ function inspectCheck(
   switch (check.type) {
     case "portless-dev":
       return inspectLocalCli(check, snapshot);
+    case "verify-skill":
+      return inspectVerifySkill(snapshot);
     case "infisical-varlock":
       return inspectInfisicalVarlock(snapshot);
     case "cloudflare-cf-cli":

@@ -20,7 +20,9 @@ jobs:
 ```
 
 Keep keys stable across commits: use a unique workflow prefix and PR number or
-ref, never a commit SHA, run ID, run number, or run attempt. A literal workflow
+ref. A commit SHA, run ID, run number, or attempt that contributes to the PR key
+prevents cancellation. A push-only fallback such as `ci-${{ github.event.pull_request.number || github.run_id }}`
+keeps PR keys stable and lets independent pushes finish. A literal workflow
 prefix is also valid. Keep workflow names unique when using `github.workflow`.
 Reusable workflows inherit the caller's `github.workflow`; caller and callee
 concurrency keys must be distinct to avoid cancelling the caller.

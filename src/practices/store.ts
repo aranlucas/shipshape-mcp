@@ -229,6 +229,16 @@ export async function writeCatalog(
     .run();
 }
 
+/** Cheap preflight. createRun repeats the check inside the transaction that records the jobs. */
+export async function needsBuiltInRefresh(db: D1Database, version: string): Promise<boolean> {
+  const changed = await db
+    .prepare("SELECT 1 FROM catalog WHERE id = 1 AND sha IS NOT NULL AND built_in_version IS NOT ?")
+    .bind(version)
+    .first();
+
+  return changed !== null;
+}
+
 export function readCatalogRow(db: D1Database): Promise<StoredCatalogRow | null> {
   return db
     .prepare("SELECT repo, sha, loaded_at, practices_json, disabled_json FROM catalog WHERE id = 1")

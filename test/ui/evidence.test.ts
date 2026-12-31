@@ -21,6 +21,7 @@ describe("inspection evidence links", () => {
   it.each([
     ["portless-dev", "apps/web/package.json"],
     ["cloudflare-cf-cli", "apps/web/package.json"],
+    ["verify-skill", ".agents/skills/verify/SKILL.md"],
     ["infisical-varlock", "apps/web/.env.schema"],
     ["vitest-test-script", "apps/web/package.json"],
     ["required-package-scripts", "packages/core/package.json"],

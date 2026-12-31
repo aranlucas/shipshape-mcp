@@ -20,12 +20,14 @@ import {
   snapshotInputs,
   ACTION_MARKER,
   ENV_SCHEMA_MARKER,
+  VERIFY_SKILL_MARKER,
   PACKAGE_MARKER,
   WORKFLOW_MARKER,
 } from "./check-inputs";
 import {
   isActionManifestPath,
   isEnvSchemaPath,
+  isVerifySkillPath,
   isPackageManifestPath,
   isWorkflowPath,
 } from "./repository-paths";
@@ -212,6 +214,8 @@ function contentPaths(treePaths: Set<string>, needed: string[]): Set<string> {
       expand(isActionManifestPath, true);
     } else if (path === ENV_SCHEMA_MARKER) {
       expand(isEnvSchemaPath, true);
+    } else if (path === VERIFY_SKILL_MARKER) {
+      expand(isVerifySkillPath, true);
     } else if (path === PACKAGE_MARKER) {
       expand(isPackageManifestPath, true);
     } else if (path === WORKFLOW_MARKER) {
@@ -341,8 +345,8 @@ export async function takeSnapshot(
 
           try {
             const resource = `contents/${path}`;
-            // Schemas can contain defaults. Never persist their source in D1.
-            const fileCache = isEnvSchemaPath(path) ? undefined : cache;
+            // Both schemas and local runbooks can contain private defaults.
+            const fileCache = isEnvSchemaPath(path) || isVerifySkillPath(path) ? undefined : cache;
             let content = await fileCache?.get(resource, CachedFileSchema);
             if (content === undefined) {
               const response = await octokitGet(

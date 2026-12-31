@@ -46,6 +46,50 @@ function applicable(files: Files, options: SnapshotOptions = {}) {
 }
 
 describe("Infisical with Varlock", () => {
+  it.each([
+    ["", "# @internal @sensitive", "pass"],
+    ["# @defaultSensitive", "# @internal", "pass"],
+    ["# @defaultSensitive=false", "# @internal @sensitive", "pass"],
+    ["# @defaultSensitive", "# @internal @sensitive(false)", "fail"],
+    ["# @defaultSensitive", "# @internal=false", "fail"],
+    ["", "# @sensitive", "fail"],
+    ["", "# @internal", "fail"],
+    ["", "# @internal @sensitive($MODE)", "unknown"],
+    ["", "# @internal @internal @sensitive", "unknown"],
+  ])("checks credential flags %s %s without retaining content", (defaults, flags, state) => {
+    const source = [
+      plugin,
+      init,
+      bulk,
+      defaults,
+      "# ---",
+      "# @internal",
+      "INFISICAL_CLIENT_ID=",
+      flags,
+      "INFISICAL_CLIENT_SECRET=fixture-value-must-never-appear",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const outcome = inspect({ "package.json": manifest(), ".env.schema": source });
+
+    expect(outcome.state).toBe(state);
+    expect(JSON.stringify(outcome)).not.toContain("fixture-value-must-never-appear");
+  });
+
+  it("requires internal visibility on a declared client ID without requiring a secret", () => {
+    const files = { "package.json": manifest() };
+
+    expect(inspect({ ...files, ".env.schema": schema })).toMatchObject({ state: "pass" });
+    expect(inspect({ ...files, ".env.schema": schema + "\nINFISICAL_CLIENT_ID=" })).toMatchObject({
+      state: "fail",
+      path: ".env.schema",
+    });
+    expect(
+      inspect({ ...files, ".env.schema": schema + "\n# @internal\nINFISICAL_CLIENT_ID=" }),
+    ).toMatchObject({ state: "pass" });
+  });
+
   it.each<Files>([
     {},
     { "package.json": "{}", ".env": schema, ".env.example": schema },

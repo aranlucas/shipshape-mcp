@@ -24,6 +24,12 @@ the header, such as `@plugin(@varlock/infisical-plugin@2.1.3)`. See the
 [Varlock Infisical guide](https://varlock.dev/plugins/infisical/) for
 authentication options.
 
+When the schema declares `INFISICAL_CLIENT_ID` or `INFISICAL_CLIENT_SECRET`,
+mark each one `@internal`. Mark the client secret `@sensitive` or enable
+`@defaultSensitive` in the schema header. A per-key override takes precedence.
+Other identity methods do not require these keys. Shipshape reports dynamic
+or duplicate credential flags for review.
+
 Wrap a local development, start or deployment script with
 `varlock run -- <command>`, for example `varlock run --inject vars -- portless run vite`.
 The check recognizes direct runs in dev, start, deploy, preview, Storybook,

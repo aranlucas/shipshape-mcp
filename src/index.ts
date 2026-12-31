@@ -4,9 +4,8 @@ import { protectedMcp, resourceMetadata } from "./auth/mcp";
 import type { AppEnv, EvaluationMessage, WebhookMessage } from "./env";
 import { handleWebhook } from "./github/webhook-route";
 import { handleWebhookQueue } from "./github/events";
-import { reconcileJobs } from "./jobs/dispatch";
 import { handleQueue } from "./queue";
-import { handleScheduled } from "./scheduled";
+import { handleMaintenance, handleScheduled } from "./scheduled";
 import { landingHandler } from "./landing";
 import { logger } from "./logger";
 import { securityHeaders } from "./oauth-security";
@@ -55,7 +54,7 @@ const worker = {
   },
   scheduled(controller: ScheduledController, env: AppEnv, ctx: ExecutionContext): void {
     ctx.waitUntil(
-      controller.cron === env.DAILY_SWEEP_CRON ? handleScheduled(env) : reconcileJobs(env),
+      controller.cron === env.DAILY_SWEEP_CRON ? handleScheduled(env) : handleMaintenance(env),
     );
   },
 };

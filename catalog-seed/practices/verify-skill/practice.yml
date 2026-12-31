@@ -1,0 +1,8 @@
+version: 1
+id: verify-skill
+title: Project verification skill
+summary: Document how to verify the project or its applications using a discoverable verify skill.
+kind: files
+appliesTo: {}
+checks:
+  - type: verify-skill

@@ -13,7 +13,9 @@ import * as inventory from "@/inventory/sync";
 import { logger } from "@/logger";
 import * as catalog from "@/practices/catalog";
 import { readCatalogRow, upsertRepositories, writeCatalog } from "@/practices/store";
-import { handleScheduled } from "@/scheduled";
+import { handleMaintenance, handleScheduled } from "@/scheduled";
+import { BUILT_IN_SOURCES } from "@test/helpers/no-built-in-sources";
+import { bundledBuiltIns } from "@/practices/built-in";
 
 // SAFETY: cloudflare:test provides the Worker bindings for the scheduled sweep.
 const appEnv = env as AppEnv;
@@ -73,6 +75,48 @@ describe("daily evaluation sweep", () => {
     await waitOnExecutionContext(ctx);
 
     expect(inventory.syncInventory).toHaveBeenCalledTimes(sweeps);
+  });
+
+  describe("deployed practice changes", () => {
+    const path = "practices/husky/practice.yml";
+
+    beforeEach(() => {
+      BUILT_IN_SOURCES[path] =
+        "version: 1\nid: husky\ntitle: Husky\nsummary: Keep hooks\nkind: files\nchecks:\n  - type: file-exists\n    path: .husky/pre-commit\n";
+    });
+
+    afterEach(() => {
+      delete BUILT_IN_SOURCES[path];
+      bundledBuiltIns();
+    });
+
+    it("queues once per version on the existing maintenance trigger, without a sweep", async () => {
+      await writeCatalog(env.DB, stored, "2026-10-01T00:00:00Z");
+      const ctx = createExecutionContext();
+
+      worker.scheduled(createScheduledController({ cron: "* * * * *" }), appEnv, ctx);
+      await waitOnExecutionContext(ctx);
+      await handleMaintenance(appEnv);
+
+      expect(inventory.syncInventory).not.toHaveBeenCalled();
+      expect(sendBatch.mock.calls.flatMap(([batch]) => [...batch])).toMatchObject([
+        { body: { repo: snapshotRepository.fullName, reason: "catalog" } },
+      ]);
+      expect(await env.DB.prepare("SELECT built_in_version FROM catalog").first()).toEqual({
+        built_in_version: bundledBuiltIns().version,
+      });
+    });
+
+    it("leaves missing catalogs and read-only previews alone", async () => {
+      await handleMaintenance(appEnv);
+      await writeCatalog(env.DB, stored, "2026-10-01T00:00:00Z");
+      await handleMaintenance({ ...appEnv, PREVIEW_READ_ONLY: "true" });
+
+      expect(sendBatch).not.toHaveBeenCalled();
+      expect(await env.DB.prepare("SELECT built_in_version FROM catalog").first()).toEqual({
+        built_in_version: null,
+      });
+    });
   });
 
   it.each(["missing", "unversioned", "different"])(
