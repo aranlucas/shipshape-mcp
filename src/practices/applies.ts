@@ -1,4 +1,5 @@
 import { usesInfisical } from "./infisical-varlock";
+import { hasCloudflarePublicAssets } from "./cloudflare-public-assets";
 import type { RepoSnapshot } from "./snapshot";
 import type { Practice } from "./schema";
 import type { StoredRepository } from "./store";
@@ -94,6 +95,14 @@ export function applies(
 
     if (selection.hasFiles.some((path) => !snapshot.tree?.paths.has(path))) {
       return snapshot.tree.truncated ? "unknown" : false;
+    }
+  }
+
+  if (selection.hasCloudflarePublicAssets) {
+    const assets = hasCloudflarePublicAssets(snapshot.tree);
+
+    if (assets !== true) {
+      return assets;
     }
   }
 

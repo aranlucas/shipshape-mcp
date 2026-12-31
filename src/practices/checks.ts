@@ -3,6 +3,7 @@ import { inspectLocalCli } from "./local-cli";
 import { inspectVerifySkill } from "./verify-skill";
 import { inspectInfisicalVarlock } from "./infisical-varlock";
 import { inspectNoWrangler } from "./no-wrangler";
+import { inspectCloudflarePublicAssets } from "./cloudflare-public-assets";
 import { inspectCiRequiredChecks } from "./ci-required-checks";
 import { inspectCiTestScript } from "./ci-test-script";
 import { inspectPrWorkflowEfficiency } from "./pr-workflow-efficiency";
@@ -39,6 +40,8 @@ function inspectCheck(
       return inspectInfisicalVarlock(snapshot);
     case "cloudflare-cf-cli":
       return inspectNoWrangler(snapshot);
+    case "cloudflare-public-assets":
+      return inspectCloudflarePublicAssets(snapshot);
     case "ci-required-checks":
       return inspectCiRequiredChecks(snapshot);
     case "ci-test-script":

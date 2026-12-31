@@ -1,0 +1,9 @@
+version: 1
+id: cloudflare-public-assets
+title: Keep public assets within the Cloudflare Workers file limit
+summary: Check the Git size of each tracked file under a public directory beside cloudflare.config.ts, including in nested apps.
+kind: files
+appliesTo:
+  hasCloudflarePublicAssets: true
+checks:
+  - type: cloudflare-public-assets

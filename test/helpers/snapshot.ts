@@ -44,6 +44,7 @@ export function repositoryNamed(fullName: string, installationId = 1): StoredRep
 
 export interface SnapshotOptions {
   paths?: Iterable<string>;
+  sizes?: ReadonlyMap<string, number>;
   files?: Readonly<Record<string, string | { error: string }>>;
   settings?: Record<string, SnapshotValue> | { error: string } | null;
   truncated?: boolean;
@@ -56,7 +57,11 @@ export function makeSnapshot(options: SnapshotOptions = {}): RepoSnapshot {
   const tree =
     options.tree === null
       ? null
-      : { paths: new Set(options.paths ?? []), truncated: options.truncated ?? false };
+      : {
+          paths: new Set(options.paths ?? []),
+          sizes: options.sizes,
+          truncated: options.truncated ?? false,
+        };
 
   return {
     repo: options.repo ?? snapshotRepository,

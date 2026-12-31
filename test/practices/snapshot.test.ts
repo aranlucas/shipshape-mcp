@@ -52,6 +52,8 @@ function expectContentReadsAtHead(fixture: RecordedCalls) {
 
 interface SnapshotClientOptions {
   treePaths?: string[];
+  treeSizes?: Map<string, number>;
+  symlinks?: Set<string>;
   treeStatus?: number;
   treeMessage?: string;
   commitStatus?: number;
@@ -136,9 +138,9 @@ function snapshotClient(options: SnapshotClientOptions = {}) {
                   tree: (options.treePaths ?? []).map((path: string) => ({
                     path,
                     type: "blob",
-                    mode: "100644",
+                    mode: options.symlinks?.has(path) ? "120000" : "100644",
                     sha: "c".repeat(40),
-                    size: 1,
+                    size: options.treeSizes ? options.treeSizes.get(path) : 1,
                   })),
                 },
             options.treeStatus ?? 200,
@@ -229,6 +231,31 @@ describe("takeSnapshot API reads", () => {
 
     expect([...snapshot.files.keys()].toSorted()).toEqual([root, app]);
     expectContentReadsAtHead(fixture);
+  });
+
+  it("checks Workers sizes in the Git tree without reading assets, links or config", async () => {
+    const path = "apps/web/public/model.glb";
+    const link = "apps/web/public/link";
+
+    const fixture = snapshotClient({
+      treePaths: ["apps/web/cloudflare.config.ts", link, path],
+      treeSizes: new Map([
+        [link, 40_000_000],
+        [path, 26_270_044],
+      ]),
+      symlinks: new Set([link]),
+    });
+
+    const selected = check({ type: "cloudflare-public-assets" });
+    const snapshot = await takeSnapshot(fixture.client, snapshotRepository, [practice([selected])]);
+
+    expect(runCheck(selected, snapshot, {})).toMatchObject({
+      state: "fail",
+      path,
+      actual: "26270044",
+    });
+    expect(snapshot.tree?.sizes?.has(link)).toBe(false);
+    expect(fixture.calls.some((url) => url.pathname.includes("/contents/"))).toBe(false);
   });
 
   it("reads only tracked schemas and package manifests for Infisical", async () => {

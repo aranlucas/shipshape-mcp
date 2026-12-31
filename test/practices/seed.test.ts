@@ -16,6 +16,7 @@ const seedRoot = join(repositoryRoot, "catalog-seed", "practices");
 const fileWorkflowPracticeIds = new Set<string>([
   "portless-local-dev",
   "cloudflare-cf-cli",
+  "cloudflare-public-assets",
   "infisical-varlock",
   "verify-skill",
   "preferred-package-manager",
@@ -85,6 +86,11 @@ function seedPractices(): SeedPractice[] {
 
 function repositorySnapshot(): RepoSnapshot {
   const files = filesOnDisk(repositoryRoot);
+  const sizes = new Map<string, number>();
+
+  for (const path of files.keys()) {
+    sizes.set(path, statSync(join(repositoryRoot, path)).size);
+  }
 
   return {
     ...makeSnapshot({
@@ -98,6 +104,7 @@ function repositorySnapshot(): RepoSnapshot {
         url: "https://github.com/aranlucas/shipshape-mcp",
       },
       paths: files.keys(),
+      sizes,
     }),
     files,
   };

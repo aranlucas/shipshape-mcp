@@ -55,7 +55,7 @@ function decode(content: string): string {
 export interface RepoSnapshot {
   repo: StoredRepository;
   headSha: string | null;
-  tree: { paths: Set<string>; truncated: boolean } | null;
+  tree: { paths: Set<string>; truncated: boolean; sizes?: ReadonlyMap<string, number> } | null;
   treeError: string | null;
   files: Map<string, string | { error: string }>;
   settings: Record<string, unknown> | { error: string } | null;
@@ -282,14 +282,20 @@ export async function takeSnapshot(
       if (!cached && !data.truncated) {
         await cache?.put("tree", data);
       }
-      tree = {
-        paths: new Set(
-          data.tree
-            .filter((entry) => entry.type === "blob" && entry.mode !== "120000")
-            .map((entry) => entry.path),
-        ),
-        truncated: data.truncated,
-      };
+      const paths = new Set<string>();
+      const sizes = new Map<string, number>();
+      for (const entry of data.tree) {
+        if (entry.type !== "blob" || entry.mode === "120000") {
+          continue;
+        }
+
+        paths.add(entry.path);
+        if (entry.size !== undefined) {
+          sizes.set(entry.path, entry.size);
+        }
+      }
+
+      tree = { paths, sizes, truncated: data.truncated };
     } catch (error) {
       const status = githubErrorStatus(error);
       treeError = status === 409 ? "Repository has no commits" : (headError ?? readError(error));
