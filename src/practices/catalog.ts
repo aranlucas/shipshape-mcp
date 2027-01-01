@@ -3,6 +3,7 @@ import { installationClient } from "../github/app";
 import { octokitGet, type GitHubClientOptions } from "../github/client";
 import { z } from "zod";
 import { bundledBuiltIns, type BuiltInSet } from "./built-in";
+import { isLegacyDefault } from "./legacy-defaults";
 import { parsePractice } from "./schema";
 import {
   parseCatalogSources,
@@ -227,8 +228,14 @@ export async function readStoredCatalog(db: D1Database): Promise<EffectiveCatalo
 
   const builtIns = bundledBuiltIns();
   const byId = new Map(builtIns.practices.map((practice) => [practice.id, practice]));
+  // Fall back to a verified successor only while the source is uninstalled.
+  const previous = row.installed === 0 ? await Promise.all(practices.map(isLegacyDefault)) : [];
 
-  for (const practice of practices) {
+  const retained = practices.filter(
+    (practice, index) => !previous[index] || !byId.get(practice.id)?.parsed.ok,
+  );
+
+  for (const practice of retained) {
     const builtIn = byId.get(practice.id);
 
     // Only this deploy's validation of the same parser inputs can replace a fresh parse.
@@ -238,5 +245,14 @@ export async function readStoredCatalog(db: D1Database): Promise<EffectiveCatalo
         : parsePractice(practice.yaml, practice.folder);
   }
 
-  return composeCatalog({ repo: row.repo, sha: row.sha, practices, disabled }, builtIns);
+  const catalog = composeCatalog(
+    { repo: row.repo, sha: row.sha, practices: retained, disabled },
+    builtIns,
+  );
+
+  // Reinstalling the source can reactivate the original overrides at the very
+  // same commit. Never reuse cached results across that transition.
+  return retained.length === practices.length
+    ? catalog
+    : { ...catalog, sha: catalog.sha + "+defaults" };
 }

@@ -7,6 +7,7 @@ import {
 } from "./config-value";
 import { firstNonPassing, type CheckOutcome } from "./checks/result";
 import { readConfigFile } from "./repository-files";
+import { calledWorkflow } from "./reusable-workflow";
 import { isActionManifestPath, isPackageManifestPath, isWorkflowPath } from "./repository-paths";
 import { hidesCommandSubstitution, invokesShellCommand } from "./shell-command";
 import type { RepoSnapshot } from "./snapshot";
@@ -32,7 +33,23 @@ const WRANGLER_ALIAS = /^\s*(?:pnpm|yarn|bun|bunx|npx|npm)\s+.*\bwrangler(?:@[^\
 
 const INDIRECT_SHELL = /^\s*(?:(?:exec|env)\s+)*(?:(?:sh|bash|zsh)\s+-[\w]*c|eval\s|\$)/u;
 
-function inspectCommand(source: string): CheckOutcome {
+function inspectCommand(script: string): CheckOutcome {
+  const source = script.replaceAll(/\\\r?\n/gu, "");
+  // A single-quoted delimiter sends the literal program to Node. Backticks
+  // inside that body are JavaScript templates, not shell commands.
+  const nodeProgram = /^node(?: --input-type=module)? <<'(\w+)'\r?\n([\s\S]*)$/u.exec(source);
+
+  if (nodeProgram) {
+    const lines = nodeProgram[2].replace(/\r?\n$/u, "").split(/\r?\n/u);
+
+    if (
+      lines.indexOf(nodeProgram[1]) === lines.length - 1 &&
+      !/\bwrangler\b/iu.test(nodeProgram[2])
+    ) {
+      return { state: "pass" };
+    }
+  }
+
   if (invokesShellCommand(source, WRANGLER_COMMAND)) {
     return {
       state: "fail",
@@ -40,9 +57,19 @@ function inspectCommand(source: string): CheckOutcome {
     };
   }
 
+  // The command splitter sees parentheses in a regex or arithmetic test as
+  // command boundaries. Normalize only literal tests without executable text.
+  const commands = source
+    .replaceAll(
+      /^(?:[ \t]*)if \[\[ !? ?"\$\w+" =~ \^[\w()[\]\\.+*|?-]+\$ \]\]; then/gmu,
+      "if true; then",
+    )
+    .replaceAll(/^[ \t]*if \(\( (?:\$\{#?\w+\}|[\w \t<>=!&|+*-])+ \)\); then/gmu, "if true; then")
+    .replaceAll(/^[ \t]*\w+=\$\(\((?:\$\(date \+%s\)|[\w ()+*/%-])+\)\)$/gmu, "");
+
   if (
     invokesShellCommand(source, WRANGLER_ALIAS) ||
-    invokesShellCommand(source, INDIRECT_SHELL) ||
+    invokesShellCommand(commands, INDIRECT_SHELL) ||
     hidesCommandSubstitution(source)
   ) {
     return {
@@ -184,6 +211,14 @@ function inspectWorkflow(
         snapshot.tree?.paths.has(target)
       ) {
         return [];
+      }
+
+      if (job.steps === undefined && reference && !target) {
+        const called = calledWorkflow(snapshot, path, reference);
+
+        if (called && isConfigObjectMap(called.jobs)) {
+          return Object.values(called.jobs).flatMap((item) => inspectSteps(item.steps));
+        }
       }
 
       return [

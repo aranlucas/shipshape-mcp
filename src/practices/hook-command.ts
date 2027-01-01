@@ -107,6 +107,21 @@ export function inspectCommand(
   }
 
   const active = lines.filter((line) => !hook || !/^set -e(?:u)?$/u.test(line));
+
+  // A file guard can lazily generate declarations before linting. Require a
+  // finite, declared generator. An arbitrary setup script might never return.
+  const generator = hook
+    ? /^\[ -f [\w./-]+ \] \|\| pnpm run ([\w:.-]+)$/u.exec(active[0] ?? "")?.[1]
+    : undefined;
+
+  if (
+    generator &&
+    Object.hasOwn(scripts, generator) &&
+    scripts[generator].trim() === "cf workers types"
+  ) {
+    active.shift();
+  }
+
   const first = active[0];
 
   if (!first) {

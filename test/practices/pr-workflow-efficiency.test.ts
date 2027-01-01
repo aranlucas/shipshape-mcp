@@ -54,6 +54,86 @@ function evaluate(value: SnapshotValue = workflow(), options: SnapshotOptions = 
 }
 
 describe("PR workflow efficiency", () => {
+  it.each([
+    "deploy-${{ github.event.pull_request.number || 'deployment' }}",
+    "e2e-${{ github.event_name }}-${{ github.event.deployment.id || github.ref }}-${{ github.event.deployment_status.state || 'tests' }}",
+  ])("uses the stable PR branch of a shared workflow: %s", (group) => {
+    expect(
+      evaluate({ ...workflow(), concurrency: { group, "cancel-in-progress": true } }).state,
+    ).toBe("pass");
+  });
+
+  it("still detects a shared key after evaluating a literal fallback", () => {
+    const common = "deploy-${{ github.event.pull_request.number";
+
+    const caller = (suffix: string) =>
+      stringify({
+        ...workflow(),
+        concurrency: { group: common + suffix, "cancel-in-progress": true },
+      });
+
+    expect(
+      evaluateFiles({
+        [path]: caller(" || 'deployment' }}"),
+        ".github/workflows/review.yml": caller(" }}"),
+      }).state,
+    ).toBe("fail");
+    expect(
+      evaluate({
+        ...workflow(),
+        concurrency: {
+          group: "e2e-${{ github.event.deployment.id || github.sha }}",
+          "cancel-in-progress": true,
+        },
+      }).state,
+    ).toBe("fail");
+  });
+
+  it("accepts distinct literal and job-specific prefixes without accepting a shared queue", () => {
+    const base = workflow();
+
+    const run = (group: string, second = "release-please") =>
+      evaluate({
+        ...base,
+        concurrency: {
+          group: "preview-${{ github.event.pull_request.number }}",
+          "cancel-in-progress": true,
+        },
+        jobs: {
+          one: { ...base.jobs.test, concurrency: { group } },
+          two: { ...base.jobs.test, concurrency: second },
+        },
+      }).state;
+
+    expect(run("preview-gh-pages")).toBe("pass");
+    expect(run("job-${{ github.sha }}", "release-please")).toBe("pass");
+    expect(run("preview-321")).toBe("unknown");
+    expect(run("PREVIEW-${{ github.ref }}")).toBe("unknown");
+    expect(run("release", "Release")).toBe("unknown");
+    expect(run("${{ inputs.queue }}")).toBe("unknown");
+  });
+
+  it("uses only a readable local workflow_call without nested concurrency", () => {
+    const target = ".github/workflows/shared.yml";
+    const call = stringify({ ...workflow(), jobs: { build: { if: guard, uses: "./" + target } } });
+
+    const child = {
+      on: { workflow_call: null },
+      jobs: { execute: { steps: [{ run: "pnpm test" }] } },
+    };
+
+    const run = (file: SnapshotValue) =>
+      evaluateFiles({ [path]: call, [target]: stringify(file) }).state;
+
+    expect(run(child)).toBe("pass");
+    expect(run({ ...child, on: "push" })).toBe("unknown");
+    expect(run({ ...child, concurrency: "queue" })).toBe("unknown");
+    expect(
+      run({ ...child, jobs: { execute: { ...child.jobs.execute, concurrency: "queue" } } }),
+    ).toBe("unknown");
+    expect(run({ ...child, jobs: { execute: { uses: "./" + path } } })).toBe("unknown");
+    expect(run({ ...child, jobs: {} })).toBe("unknown");
+  });
   it("accepts lifecycle events, stable cancellation and job draft guards", () => {
     expect(evaluate().state).toBe("pass");
     expect(checkLabel(check)).toBe("PR checks cancel superseded runs and skip draft jobs");

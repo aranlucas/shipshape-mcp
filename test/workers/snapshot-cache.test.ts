@@ -2,7 +2,8 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { GitHubSnapshotCache, pruneSnapshotCache } from "@/github/snapshot-cache";
-import { snapshotRepository } from "@test/helpers/snapshot";
+import { readPublicWorkflows } from "@/practices/public-workflow-snapshot";
+import { makeSnapshot, snapshotRepository } from "@test/helpers/snapshot";
 
 const headSha = "b".repeat(40);
 
@@ -21,6 +22,41 @@ afterEach(() => {
 });
 
 describe("persistent GitHub snapshot cache", () => {
+  it("constructs a credential-free Worker request and caches only successful public pins", async () => {
+    const pin = "octo/template/.github/workflows/build.yml@" + headSha;
+    const path = ".github/workflows/caller.yml";
+
+    const snapshot = makeSnapshot({
+      paths: [path],
+      files: { [path]: "on: push\njobs:\n  build:\n    uses: " + pin },
+    });
+
+    const cache = new GitHubSnapshotCache(env.DB, snapshotRepository, headSha);
+    const target = "on: workflow_call\njobs:\n  check:\n    steps:\n      - run: pnpm test";
+    const requests: Request[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      requests.push(new Request(input, init));
+
+      return Promise.resolve(
+        requests.length === 1 ? Response.redirect("https://example.org/") : new Response(target),
+      );
+    });
+
+    expect((await readPublicWorkflows(snapshot, 1, 512, cache)).size).toBe(0);
+    expect((await readPublicWorkflows(snapshot, 1, 512, cache)).get(pin)?.on).toBe("workflow_call");
+    expect((await readPublicWorkflows(snapshot, 1, 512, cache)).get(pin)?.on).toBe("workflow_call");
+    expect(requests).toHaveLength(2);
+
+    for (const request of requests) {
+      expect(request.url).toBe(
+        "https://raw.githubusercontent.com/octo/template/" +
+          headSha +
+          "/.github/workflows/build.yml",
+      );
+      expect(request.headers.has("Authorization")).toBe(false);
+      expect(request.redirect).toBe("manual");
+    }
+  });
   it("shares data across instances while isolating commits, repositories, installations, and paths", async () => {
     await new GitHubSnapshotCache(env.DB, snapshotRepository, headSha).put(file, "manifest");
 

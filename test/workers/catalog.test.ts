@@ -6,6 +6,7 @@ import { jsonResponse } from "@test/helpers/json";
 import { repositoryNamed } from "@test/helpers/snapshot";
 import { BUILT_IN_SOURCES } from "@test/helpers/no-built-in-sources";
 import { bundledBuiltIns } from "@/practices/built-in";
+import { parseCatalogSources } from "@/practices/catalog-definition";
 import { readCatalogRow, upsertRepositories, writeCatalog } from "@/practices/store";
 import * as schema from "@/practices/schema";
 import {
@@ -38,6 +39,63 @@ describe("practice catalog", () => {
       env.DB.prepare("DELETE FROM catalog"),
       env.DB.prepare("DELETE FROM repositories"),
     ]);
+  });
+
+  it("updates an exact detached default without changing the saved catalog or installed overrides", async () => {
+    const repo = "octo/practices";
+    const id = "secret-scanning";
+    const path = "practices/" + id + "/practice.yml";
+    const instructions = "practices/" + id + "/instructions.md";
+    // The former built-in from 1561668, including the trailing line breaks.
+    const yaml =
+      "version: 1\nid: secret-scanning\ntitle: Secret scanning protection\nsummary: Enable secret scanning and push protection for repository content.\nkind: settings\nchecks:\n  - type: setting\n    key: security_and_analysis.secret_scanning.status\n    equals: enabled\n  - type: setting\n    key: security_and_analysis.secret_scanning_push_protection.status\n    equals: enabled\n";
+    const guide =
+      "Apply this policy to non-archived, non-fork repositories. Enable both secret\nscanning and push protection in the repository's security settings, subject to\nthe GitHub plan and permissions available to the installation.\n";
+    const [original] = parseCatalogSources({ [path]: yaml, [instructions]: guide });
+    const replacement = yaml.replace("checks:", "appliesTo:\n  visibility: public\nchecks:");
+    const layer = { repo, sha, practices: [original] };
+    const loadedAt = "2026-11-03T00:00:00.000Z";
+
+    async function assertOverride(practice: typeof original) {
+      await writeCatalog(env.DB, { ...layer, practices: [practice] }, loadedAt);
+      expect((await readStoredCatalog(env.DB))?.practices[0]).toMatchObject({
+        origin: "override",
+        yaml: practice.yaml,
+        files: practice.files,
+        instructions: practice.instructions,
+      });
+    }
+
+    try {
+      await writeCatalog(env.DB, layer, loadedAt);
+      const before = await readCatalogRow(env.DB);
+      expect((await readStoredCatalog(env.DB))?.practices[0].yaml).toBe(yaml);
+
+      BUILT_IN_SOURCES[path] = replacement;
+      const current = await readStoredCatalog(env.DB);
+      expect(current?.practices[0]).toMatchObject({ origin: "built-in", yaml: replacement });
+      expect(current?.commit).toBe(sha);
+      expect(await readCatalogRow(env.DB)).toEqual(before);
+
+      await assertOverride({ ...original, instructions: guide + "Local guidance." });
+      await assertOverride({ ...original, yaml: yaml + "# local\n" });
+      await assertOverride({ ...original, files: { "files/policy": "Local policy" } });
+      await writeCatalog(env.DB, { ...layer, disabled: [id] }, loadedAt);
+      expect((await readStoredCatalog(env.DB))?.practices).toEqual([]);
+      BUILT_IN_SOURCES[path] = "invalid: true";
+      await writeCatalog(env.DB, layer, loadedAt);
+      expect((await readStoredCatalog(env.DB))?.practices[0].yaml).toBe(yaml);
+
+      BUILT_IN_SOURCES[path] = replacement;
+      await seedRepository(repo);
+      const installed = await readStoredCatalog(env.DB);
+      expect(installed?.practices[0]).toMatchObject({ origin: "override", yaml });
+      expect(installed?.sha).not.toBe(current?.sha);
+      expect((await readCatalogRow(env.DB))?.practices_json).toEqual(before?.practices_json);
+    } finally {
+      delete BUILT_IN_SOURCES[path];
+      bundledBuiltIns();
+    }
   });
 
   it("loads, sorts, parses, and persists practices while ignoring README", async () => {

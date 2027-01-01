@@ -30,6 +30,20 @@ private `aranlucas/practices` repository holds only overrides, custom practices 
 `disabled` markers; the dashboard writes them. Shipshape never executes repository code
 or writes to evaluated repositories.
 
+For reusable workflows, Shipshape can also read a public workflow pinned to a
+full commit SHA from `raw.githubusercontent.com`. It sends the referenced file
+path and commit to GitHub without authentication, caller headers or redirects.
+It reads at most four such files per snapshot, one level deep, within the shared
+file and byte limits. An inaccessible target remains unverified.
+
+If the catalog repository leaves the installation, Shipshape keeps the last
+saved overrides and disabled markers. Five earlier defaults were distributed
+as copies in that catalog. [Their exact fingerprints](src/practices/legacy-defaults.ts)
+let those unchanged copies follow the bundled updates while the source is
+unavailable. Any change to the YAML, instructions or supporting files keeps
+the override in force. The saved catalog stays intact. Reinstalling its source
+restores the repository's own definitions.
+
 A deliberate failure can be accepted from the dashboard with a reason and an optional end
 date. It counts again when the date passes, the practice's checks change, or another of
 its checks starts failing.

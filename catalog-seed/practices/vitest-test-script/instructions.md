@@ -12,9 +12,16 @@ and initialization commands do not run tests.
 The evaluator follows up to eight local `run` aliases and pnpm `test:*`
 shortcuts. It also recognizes up to eight declared preparation scripts joined
 with `&&` before the final command. It checks their bodies for simple Vite
-build, TypeScript, Oxlint, Oxfmt check or Knip commands. Missing targets,
-cycles, watch processes in setup, workspace selection, fallback commands
-and other shell flow require review. No repository code is executed.
+build, TypeScript, file copies, Cloudflare type generation, cn builds, Oxlint,
+Oxfmt check or Knip commands. Multiple explicit Vitest runs may be chained
+with `&&`.
+
+At the root, recursive pnpm test commands and exact package-name filters
+must select declared workspace packages. The evaluator checks every selected
+test script and follows recursive builds only when the individual preparations
+are recognized. Use literal package directories or a trailing `/*` in
+`pnpm-workspace.yaml`. Missing targets, cycles, watch processes in setup,
+complex filters and fallback commands require review. No repository code is executed.
 
 All tracked manifests are checked regardless of language, directory, or private
 status. A repository with no manifests passes. Unreadable or malformed JSON,

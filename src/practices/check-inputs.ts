@@ -152,5 +152,18 @@ export function filesNeeded(practices: Practice[]): string[] {
     paths.add(VERIFY_SKILL_MARKER);
   }
 
+  if (
+    practices.some((practice) =>
+      practice.checks.some(
+        (check) =>
+          (check.type === "portless-dev" && check.directory === ".") ||
+          check.type === "vitest-test-script",
+      ),
+    )
+  ) {
+    paths.add(PACKAGE_MARKER);
+    paths.add("pnpm-workspace.yaml");
+  }
+
   return [...paths];
 }
