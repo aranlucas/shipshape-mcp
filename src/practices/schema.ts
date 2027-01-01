@@ -20,6 +20,11 @@ export const RepoPath = z
   .refine(
     (path) => !path.startsWith("/") && !path.split("/").includes(".."),
     "Use a repository-relative path without ..",
+  )
+  .refine(
+    // Git paths have no such segments, so the path would never match a tracked file.
+    (path) => path === "." || path.split("/").every((part) => part && part !== "."),
+    "Use a path without ./, // or a trailing slash",
   );
 
 const Scalar = z.union([z.string(), z.number(), z.boolean()]);

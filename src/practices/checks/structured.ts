@@ -70,7 +70,7 @@ export function inspectDependency(check: DependencyCheck, snapshot: RepoSnapshot
     return { state: "pass", path: check.file, actual };
   }
 
-  if (/^(?:[~^]|catalog:|workspace:)/u.test(actual)) {
+  if (actual !== check.version && /^(?:[~^]|catalog:|workspace:)/u.test(actual)) {
     return {
       state: "unknown",
       path: check.file,

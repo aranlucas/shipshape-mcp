@@ -317,6 +317,17 @@ describe("dependency checks", () => {
     });
   });
 
+  it.each(["^4.6.7", "catalog:"])("passes when the practice requires %s itself", (version) => {
+    expect(
+      result(
+        { ...check, version },
+        makeSnapshot({
+          files: { "package.json": JSON.stringify({ dependencies: { zod: version } }) },
+        }),
+      ),
+    ).toMatchObject({ state: "pass", expected: version, actual: version });
+  });
+
   it.each(["^4.6.7", "~4.6.7", "catalog:", "workspace:*"])(
     "returns unknown for non-exact range %s",
     (version) => {

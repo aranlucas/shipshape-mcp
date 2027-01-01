@@ -176,6 +176,15 @@ describe("practice schema", () => {
     expect(issuesOf(result).some((issue) => issue.path === "checks.1.source")).toBe(true);
   });
 
+  it.each(["./.eslintrc", "apps//web", "apps/web/", "apps/./web"])(
+    "rejects a path that can never match a tracked file: %s",
+    (path) => {
+      expect(CheckSchema.safeParse({ type: "file-exists", path, absent: true }).success).toBe(
+        false,
+      );
+    },
+  );
+
   it("returns one issue for malformed yaml", () => {
     const result = parsePractice("version: [");
     expect(result).toMatchObject({ ok: false, id: null, issues: [{ path: "" }] });

@@ -35,6 +35,7 @@ describe("CI test script", () => {
     "yarn test",
     "bun run test",
     "pnpm verify",
+    "CI=true NODE_ENV=test pnpm test",
   ])("recognizes a package test command: %s", (command) => {
     expect(evaluate(job(command))).toMatchObject({ state: "pass", path: CI_WORKFLOW_PATH });
   });
@@ -62,12 +63,17 @@ describe("CI test script", () => {
     ).toBe("pass");
   });
 
-  it.each(["pnpm build", "echo pnpm test", "# pnpm test", "vitest run", "pnpm test:unit"])(
-    "requires invocation rather than matching text or a different command: %s",
-    (command) => {
-      expect(evaluate(job(command)).state).toBe("fail");
-    },
-  );
+  it.each([
+    "pnpm build",
+    "echo pnpm test",
+    "# pnpm test",
+    "vitest run",
+    "pnpm test:unit",
+    "corepack enable pnpm",
+    "CI=true pnpm build",
+  ])("requires invocation rather than matching text or a different command: %s", (command) => {
+    expect(evaluate(job(command)).state).toBe("fail");
+  });
 
   it.each([{}, { scripts: {} }, { scripts: { test: " " } }])(
     "requires a declared test script: %j",
@@ -88,6 +94,13 @@ describe("CI test script", () => {
   ])("does not pass complex or optional commands: %s", (command) => {
     expect(evaluate(job(command)).state).not.toBe("pass");
   });
+
+  it.each(["xvfb-run -a pnpm test", "env CI=true pnpm verify"])(
+    "leaves a wrapped test command for review: %s",
+    (command) => {
+      expect(evaluate(job(command)).state).toBe("unknown");
+    },
+  );
 
   it.each<SnapshotValue>([
     { ci: { steps: [{ run: "pnpm test", if: false }] } },
