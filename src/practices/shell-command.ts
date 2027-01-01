@@ -1,3 +1,5 @@
+import { metadataLength } from "./shell-metadata";
+
 /** Shell separators inside quoted arguments do not introduce a new command. */
 export function invokesShellCommand(source: string, pattern: RegExp): boolean {
   let quote = "";
@@ -45,30 +47,6 @@ export function invokesShellCommand(source: string, pattern: RegExp): boolean {
   }
 
   return pattern.test(command);
-}
-
-// Limit this exception to literal metadata queries used as data. A substitution
-// in command position, an unknown program or nested shell syntax needs review.
-const METADATA =
-  /^\$\((?:uname -[ms]|date \+%s|git rev-parse HEAD(?:\^[1-9])?|(?:dirname|basename) "\$[A-Za-z_]\w*"|mktemp -d "\$[A-Za-z_]\w*\/[\w.-]+")\)/u;
-
-function metadataLength(source: string, start: number, quote: number, offset: number): number {
-  // Bound both slices even for a long line with thousands of substitutions.
-  if (quote - start > 160) {
-    return 0;
-  }
-
-  const prefix = source.slice(start, quote).trimStart();
-
-  if (
-    !/^(?:(?:export )?[A-Za-z_]\w*=|node |(?:(?:if )?(?:test|\[)|printf|echo|cp) [^;&|()<>\\]*)$/u.test(
-      prefix,
-    )
-  ) {
-    return 0;
-  }
-
-  return METADATA.exec(source.slice(offset, offset + 128))?.[0].length ?? 0;
 }
 
 /**

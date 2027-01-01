@@ -10,8 +10,13 @@ do not move configuration or replace the hook merely to match the pnpm example.
 Husky 9 runs user hooks through sh, so the user hook's executable bit is not
 required. Verify the hook locally without committing.
 
-Custom installers and hook directories, shell preambles, CLI config/cwd/diff
-selectors, ambiguous configuration and JS/TS task files remain unknown for
+The evaluator can read a literal task table passed to `defineConfig` imported
+from `lint-staged/config`, including zero-argument callbacks that return a
+constant command. It also checks a leading file guard such as
+`[ -f types.d.ts ] || pnpm run types` when the script runs `cf workers types`.
+
+Custom installers and hook directories, other shell preambles, CLI config/cwd/diff
+selectors, ambiguous configuration and dynamic task files remain unknown for
 review. Alias resolution is bounded and does not execute scripts. Preserve
 working setup rather than rewriting it just to turn unknown green. The check
 establishes static setup evidence; task execution and machine-local Git hook

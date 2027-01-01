@@ -1,8 +1,10 @@
 version: 1
 id: secret-scanning
-title: Secret scanning protection
-summary: Enable secret scanning and push protection for repository content.
+title: Secret scanning for public repositories
+summary: Enable GitHub's free secret scanning and push protection for public repositories.
 kind: settings
+appliesTo:
+  visibility: public
 checks:
   - type: setting
     key: security_and_analysis.secret_scanning.status

@@ -32,6 +32,8 @@ import {
   isWorkflowPath,
 } from "./repository-paths";
 import type { Practice } from "./schema";
+import { readPublicWorkflows } from "./public-workflow-snapshot";
+import type { ConfigDocument } from "./config-value";
 import type { StoredRepository } from "./store";
 
 const SHA = z.string().regex(/^[a-f0-9]{40}$/u);
@@ -58,6 +60,7 @@ export interface RepoSnapshot {
   tree: { paths: Set<string>; truncated: boolean; sizes?: ReadonlyMap<string, number> } | null;
   treeError: string | null;
   files: Map<string, string | { error: string }>;
+  publicWorkflows?: ReadonlyMap<string, ConfigDocument>;
   settings: Record<string, unknown> | { error: string } | null;
   protection: Map<string, BranchProtectionFact>;
 }
@@ -422,6 +425,22 @@ export async function takeSnapshot(
       ),
     );
     batch = discovered;
+  }
+
+  if (
+    scheduled < MAX_FILE_READS &&
+    practices.some((practice) =>
+      practice.checks.some(
+        (check) => check.type === "cloudflare-cf-cli" || check.type === "pr-workflow-efficiency",
+      ),
+    )
+  ) {
+    snapshot.publicWorkflows = await readPublicWorkflows(
+      snapshot,
+      MAX_FILE_READS - scheduled,
+      MAX_FILE_BYTES,
+      cache,
+    );
   }
 
   return snapshot;

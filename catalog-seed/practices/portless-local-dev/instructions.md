@@ -1,28 +1,28 @@
-Install `portless` as a dev dependency using the repository's package manager.
-Make it the default `dev` command: for example, `portless run next dev` or
-`portless run vite`. Keep one default local development path; replace redundant
-backup dev scripts and wrapper scripts when the underlying tool can run directly.
-Preserve preparation steps that the application actually needs.
+Use `portless run` for the default web development server, for example
+`portless run next dev` or `portless run vite`. Declare `portless` as a local
+dev dependency. Preserve required preparation steps and Varlock loading.
 
-The `portless-dev` check reads `package.json` at the evaluated commit. It
-recognizes Next.js, Vite, Astro, Nuxt, React Router, CodeIgniter’s
-`php spark serve`, cf and Wrangler development servers. It follows local
-executable runners, `exec` and up to eight simple package-script aliases.
-Use `--name` for a local hostname or `--app-port` with a port from 1 to 65535
-before the server command. A default web server without Portless or a
-Portless command without a local dev dependency fails. A Portless script
-under a different name does not satisfy the default `dev` requirement.
+Shipshape reads the committed scripts without executing them. It follows up to
+eight simple aliases or preparation steps whose commands are recognized as
+finite. It accepts local executable runners, Varlock, `--name`, `--app-port`
+from 1 through 65535, `--port-var` and the `--` separator. It recognizes
+common framework servers and explicit proxied Node, Bun, Go and Rust launchers.
+A build, help command or a second script that merely mentions Portless cannot
+satisfy the default web command.
 
-The check can follow up to eight declared preparation scripts joined with
-`&&` before the server. For example, `pnpm run build:apps && portless run vite`
-works when `build:apps` runs `vite build`. The evaluator checks the script body.
-A name such as `build` alone provides no evidence that the command finishes.
+The root check follows literal pnpm directory and workspace selectors, simple
+parallel selectors, anchored script alternatives and Bun's all-workspace
+development command. Each selected web server must use Portless. A workspace
+may share the root dev dependency. A check scoped to an individual directory
+requires that package to declare its own. Missing targets, cycles, incomplete
+manifests, unrecognized shell commands and unsupported selectors need review.
 
-Packages without `scripts.dev` pass with an explicit no-server diagnostic.
-Libraries do not need an invented dev server. Custom commands, native/mobile
-servers, watch processes in setup, remote runners and unsupported flags require review.
-Approve native exceptions through `appliesTo.exclude`. For monorepos, add checks
-with `directory` set to each web package; each checked directory must declare its
-own Portless dev dependency. The default check inspects the root package only.
-Unreadable or malformed manifests remain unknown. No repository code is executed;
-a pass establishes declarations, not working DNS, HTTPS or a successful server start.
+For a native Expo launcher, put the proxied web command in `scripts.web`.
+A package without `scripts.dev` has no default server to check. For processes
+such as a recorder or a stdio MCP server, Portless supports
+[`"portless": { "proxy": false }`](https://portless.sh/configuration).
+Shipshape recognizes this declaration for a checked-in shell launcher under
+`scripts/` or a TypeScript MCP process. It still checks a known web command
+and any separate root `web` or `dev:*` launchers. Do not use this declaration
+for HTTP servers. A pass verifies the declarations only. Test the local route,
+TLS, callbacks and service health in the project's normal verification flow.

@@ -15,6 +15,145 @@ function evaluate(manifest: SnapshotValue, options: SnapshotOptions = {}, direct
 
 const portless = { portless: "^0.15.8" };
 
+describe("local launchers", () => {
+  it.each([
+    "portless run php -S 127.0.0.1:8000 -t public",
+    "portless run --port-var MY_PORT --app-port 8080 node --watch --env-file-if-exists=.env src/main.ts",
+    "portless run --app-port 9000 -- bun --env-file=../../.env --watch ./src/index.ts",
+    "portless run --name app -- bun --env-file=../../.env --bun run next dev",
+    "portless run cargo run --bin api",
+    "portless run eve dev",
+    'ORIGIN=https://app.localhost DATA_DIR="$PWD/data" varlock run --inject vars -- portless run go run ./cmd/api',
+  ])("checks an explicit server under the proxy: %s", (dev) => {
+    expect(evaluate({ scripts: { dev }, devDependencies: portless }).state).toBe("pass");
+    expect(evaluate({ scripts: { dev } }).state).toBe("fail");
+  });
+
+  it.each([
+    "portless run --port-var X --port-var Y vite",
+    "portless run --port-var 1BAD vite",
+    "portless run --port-var foo/bar vite",
+    "portless run -- echo vite",
+    "portless run pnpm start",
+    "portless run node -e hello",
+    "portless run cargo run --help",
+    "portless run expo start",
+    "PORTLESS=0 portless run vite",
+    "ORIGIN=$(foo) portless run vite",
+    'concurrently "portless run vite" "pnpm nope"',
+    'concurrently "portless run vite" "node $(get)"',
+    'concurrently "portless run vite" "echo bad" && true',
+    'pnpm run "/^dev:.*$/"',
+  ])("rejects missing, dynamic or ambiguous evidence: %s", (dev) => {
+    expect(evaluate({ scripts: { dev }, devDependencies: portless }).state).toBe("unknown");
+  });
+
+  it("resolves the actual body inside the proxy", () => {
+    const manifest = { devDependencies: portless };
+    const dev = "portless run pnpm start";
+    expect(evaluate({ ...manifest, scripts: { dev, start: "node server.ts" } }).state).toBe("pass");
+    expect(evaluate({ ...manifest, scripts: { dev, start: "echo node server.ts" } }).state).toBe(
+      "unknown",
+    );
+  });
+
+  it("checks each concurrent task and pairs an asset watcher with a web server", () => {
+    const scripts = {
+      dev: 'NODE_ENV=development concurrently "pnpm watch" "varlock run --inject vars -- portless run cf dev"',
+      watch: "NODE_ENV=development vite build --config vite.views.ts --watch",
+    };
+
+    expect(evaluate({ scripts, devDependencies: portless }).state).toBe("pass");
+    expect(
+      evaluate({ scripts: { ...scripts, watch: "vite" }, devDependencies: portless }).state,
+    ).toBe("fail");
+    expect(
+      evaluate({
+        scripts: { ...scripts, dev: 'concurrently "pnpm watch" "pnpm watch"' },
+        devDependencies: portless,
+      }).state,
+    ).toBe("unknown");
+  });
+
+  it("recognizes the separately launched web app in a native project", () => {
+    const dev = "expo-agent-cli start";
+
+    for (const [web, state] of [
+      ["portless run expo start --web", "pass"],
+      ["expo start --web", "fail"],
+      ["unknown", "unknown"],
+    ]) {
+      expect(evaluate({ scripts: { dev, web }, devDependencies: portless }).state).toBe(state);
+    }
+  });
+
+  it("requires a checked-in process, an explicit typed declaration and no overriding config", () => {
+    const worker = {
+      scripts: { dev: "varlock run --inject vars -- ./scripts/record.sh" },
+      portless: { proxy: false },
+    };
+
+    const paths = ["package.json", "scripts/record.sh"];
+    const result = evaluate(worker, { paths });
+    expect(result.state).toBe("pass");
+    expect(result.detail).toContain("proxy=false");
+    expect(evaluate(worker).state).toBe("unknown");
+    expect(evaluate(worker, { paths, truncated: true }).state).toBe("unknown");
+    expect(evaluate(worker, { paths: [...paths, "portless.json"] }).state).toBe("unknown");
+    expect(evaluate({ ...worker, portless: { proxy: "false" } }, { paths }).state).toBe("unknown");
+    expect(evaluate({ ...worker, scripts: { dev: "vite" } }, { paths }).state).toBe("fail");
+    expect(
+      evaluate({ ...worker, scripts: { ...worker.scripts, "dev:api": "cf dev" } }, { paths }).state,
+    ).toBe("fail");
+  });
+});
+
+function workspace(dev: string, other = "portless run cf dev", truncated = false) {
+  const files = {
+    "package.json": JSON.stringify({
+      devDependencies: portless,
+      workspaces: ["apps/*"],
+      scripts: {
+        dev,
+        "dev:web": "pnpm --dir apps/web dev",
+        "dev:api": "pnpm --filter @test/api dev",
+      },
+    }),
+    "pnpm-workspace.yaml": "packages: ['apps/*']",
+    "apps/web/package.json": JSON.stringify({
+      name: "@test/web",
+      scripts: { dev: "portless run vite" },
+    }),
+    "apps/api/package.json": JSON.stringify({ name: "@test/api", scripts: { dev: other } }),
+  };
+
+  return evaluate({}, { paths: Object.keys(files), files, truncated }).state;
+}
+
+describe("workspace development", () => {
+  it.each([
+    'pnpm --parallel --filter "./apps/*" dev',
+    "pnpm --parallel --filter ./apps/web --filter ./apps/api run dev",
+    'pnpm run "/^dev:(api|web)$/"',
+    "bun run --parallel --filter '*' dev",
+  ])("verifies all selected children in %s", (dev) => {
+    expect(workspace(dev)).toBe("pass");
+    expect(workspace(dev, "cf dev")).toBe("fail");
+    expect(workspace(dev, "sh start.sh")).toBe("unknown");
+    expect(workspace(dev, "portless run cf dev", true)).toBe("unknown");
+  });
+
+  it("limits the evidence to exactly selected declared scripts", () => {
+    expect(workspace("pnpm --filter @test/web run dev", "vite")).toBe("pass");
+    expect(workspace("pnpm --filter @test/api dev", "vite")).toBe("fail");
+    expect(workspace("pnpm --filter ./apps/web --filter @test/nope dev")).toBe("unknown");
+    expect(workspace("pnpm --filter ./apps/web dev --filter @test/api")).toBe("unknown");
+    expect(workspace('pnpm run "/^dev:(web|missing)$/"')).toBe("unknown");
+    expect(workspace("pnpm --dir apps/unknown dev")).toBe("unknown");
+    expect(workspace("pnpm --filter @test/api dev", "pnpm --filter @test/api dev")).toBe("unknown");
+  });
+});
+
 describe("Portless local development", () => {
   it.each([
     "portless run next dev",

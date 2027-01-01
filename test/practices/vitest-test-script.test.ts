@@ -27,6 +27,82 @@ function inspect(manifest: SnapshotValue, options: SnapshotOptions = {}) {
 
 describe("Vitest test scripts", () => {
   it.each([
+    "pnpm -r test",
+    "pnpm --recursive run test",
+    "pnpm -r run test:run",
+    "vitest run && vitest run --config vitest.web.ts && pnpm --filter @demo/web test",
+    "pnpm build && pnpm run test:built",
+  ])("requires the declared workspace targets to reach Vitest for %s", (test) => {
+    const scripts = { test, build: "pnpm -r build", "test:built": "pnpm -r test && vitest run" };
+
+    const files = {
+      "package.json": JSON.stringify({ scripts }),
+      "pnpm-workspace.yaml": "packages: [apps/*, shared]",
+      "apps/web/package.json": JSON.stringify({
+        name: "@demo/web",
+        scripts: {
+          test: "vitest run",
+          build: "tsc && cp web/index.html dist/",
+          "test:run": "pnpm test",
+        },
+      }),
+      "shared/package.json": JSON.stringify({
+        name: "shared",
+        scripts: { test: "vitest run", build: "tsc", "test:run": "vitest run" },
+      }),
+    };
+
+    const snapshot = makeSnapshot({ paths: Object.keys(files), files });
+
+    expect(runCheck(check, snapshot, {}).state).toBe("pass");
+    snapshot.files.set(
+      "apps/web/package.json",
+      JSON.stringify({ name: "@demo/web", scripts: { test: "jest" } }),
+    );
+    expect(runCheck(check, snapshot, {})).toMatchObject({
+      state: "fail",
+      path: "apps/web/package.json",
+    });
+  });
+
+  it.each([
+    ["pnpm -r test", "packages: [other/*]"],
+    ["pnpm -r test", "packages: [apps/*, '!apps/web']"],
+    ["pnpm -r test", "packages: [apps/*]\nincludeWorkspaceRoot: true"],
+    ["pnpm --filter missing test", "packages: [apps/*]"],
+    ["pnpm -r run test:missing", "packages: [apps/*]"],
+    ["pnpm -r run test:help", "packages: [apps/*]"],
+    ["pnpm build && vitest run", "packages: [apps/*]"],
+    ["vitest run --watch && pnpm -r test", "packages: [apps/*]"],
+    ["vitest run --help && pnpm -r test", "packages: [apps/*]"],
+  ])("keeps uncertain workspace calls under review for %s with %s", (test, yaml) => {
+    const files = {
+      "package.json": JSON.stringify({ scripts: { test, build: "pnpm -r build" } }),
+      "pnpm-workspace.yaml": yaml,
+      "apps/web/package.json": JSON.stringify({
+        name: "web",
+        scripts: { test: "vitest run", "test:help": "vitest --help", build: "tsc --watch" },
+      }),
+    };
+
+    expect(runCheck(check, makeSnapshot({ paths: Object.keys(files), files }), {}).state).toBe(
+      "unknown",
+    );
+  });
+
+  it("checks the CSS generation command before trusting its alias", () => {
+    const scripts = {
+      test: "pnpm css:build && pnpm test:app",
+      "test:app": "vitest run",
+      "css:build": 'cn build --content "{src,app}/**/*.tsx" -o lib/classes.ts -q',
+    };
+
+    expect(inspect({ scripts }).state).toBe("pass");
+    scripts["css:build"] += " --watch";
+    expect(inspect({ scripts }).state).toBe("unknown");
+  });
+
+  it.each([
     "vitest",
     "vitest run",
     "vitest run --coverage --project=node",

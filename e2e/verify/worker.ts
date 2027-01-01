@@ -2,7 +2,7 @@
 // GitHub holds octo/demo and an empty practice catalog; paths without a fixture answer 502.
 import { env } from "cloudflare:workers";
 import { z } from "zod";
-import { repository } from "../../test/helpers/github-fixtures";
+import { repository as demo } from "../../test/helpers/github-fixtures";
 import type { JsonValue } from "../../test/helpers/json";
 
 export { default } from "../../src/index";
@@ -13,7 +13,9 @@ const { VERIFY_JWKS, BETTER_AUTH_JWKS_URL } = z
 
 const sha = "b".repeat(40);
 
-const catalog = { ...repository, id: 43, name: "practices", full_name: "aranlucas/practices" };
+// The language makes the unpinned action below eligible for the MCP verification.
+const repository = { ...demo, language: "TypeScript" };
+const catalog = { ...demo, id: 43, name: "practices", full_name: "aranlucas/practices" };
 
 // octo/demo's files. Its CI workflow deliberately uses an unpinned action.
 const files = {

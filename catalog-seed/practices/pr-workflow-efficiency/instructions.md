@@ -44,12 +44,14 @@ replacement run to cancel earlier work as a PR becomes a draft; the job guards
 then skip the replacement run's jobs. Without that event, converting to draft
 alone does not cancel an existing run.
 
-Concurrency cancellation needs a new run in the same group. If path filters
-prevent that run, use a trusted cleanup workflow on PR updates to cancel only
-runs for older heads, rechecking the current PR head immediately before
-cancellation. Never check out or execute PR code in privileged cleanup. Keep
-cleanup permissions narrowly scoped and do not cancel checks for the current
-head. Do not add privileged cleanup solely to satisfy a static check.
+Cancellation needs a new run in the same group. A PR path filter can prevent
+that run when a later commit removes the last matching file. Move the PR
+filter into a small job with `pull-requests: read` that reads the changed file
+list without checking out code. Pin the action to a full commit SHA, preserve
+the original include and exclude patterns, and gate expensive jobs on a
+successful match. Keep push filters in place and preserve existing non-PR
+conditions. Test both mixed changes and a PR with no matching files. Keep any
+fork restrictions on jobs that use a trusted runner or secrets.
 
 The evaluator inspects every tracked `.github/workflows/*.yml` and `*.yaml` at
 the captured commit. It applies to workflows directly triggered by
@@ -61,13 +63,20 @@ Passing requires explicit lifecycle events, workflow-level cancellation with a
 stable group, and job-level draft exclusion. Simple boolean guards, mandatory
 AND guards, and OR branches that all exclude drafts are recognized. A condition
 that limits a job to another event, such as `github.event_name == 'push'`, also
-excludes draft pull requests. Cancellation
-may be `true` or conditional on `github.event_name == 'pull_request'`. Complex
-expressions, path-filter cleanup, reusable-workflow internals and job-level
-concurrency need review and remain unknown. Known violations fail even when
-other evidence is unavailable. Malformed/unreadable files and incomplete
-inventories remain unknown; the shared 64-file/512-KB read limits apply. The
-check never executes repository code or proves that cancellation occurred.
+excludes draft pull requests. Cancellation may be `true` or conditional on
+`github.event_name == 'pull_request'`. The check compares the parts of each
+group that apply to PRs. It accepts job groups when it can distinguish them
+from the workflow group and from one another.
+
+The check reads local reusable workflows and public ones pinned to a full
+commit SHA. A readable `workflow_call` target with ordinary steps and no
+additional concurrency can be verified from its guarded caller. Nested calls,
+inaccessible or mutable targets, possible group collisions, PR path filters
+and unsupported expressions still need review. Known violations fail even
+when other evidence is unavailable. Malformed files and incomplete inventories
+remain unknown. Public reads use at most four of the 64 shared file slots
+with a 512 KiB limit per file. The check never executes repository code or
+proves that cancellation occurred.
 
 References: [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax),
 [PR events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request),

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { aggregate, runCheck } from "@/practices/checks";
+import { applies } from "@/practices/applies";
 import { GitHubBranchProtectionSchema } from "@/github/schemas";
 import { protectionState } from "@/practices/protection";
 import { bundledBuiltIns } from "@/practices/built-in";
@@ -230,6 +231,57 @@ jobs:
     const snapshot = makeSnapshot({ settings });
     const checks = seed.parsed.checks.map((check) => runCheck(check, snapshot, seed.files));
 
+    expect(aggregate(checks).state).toBe(state);
+  });
+
+  it.each<SettingCase>([
+    [
+      "enabled",
+      {
+        security_and_analysis: {
+          secret_scanning: { status: "enabled" },
+          secret_scanning_push_protection: { status: "enabled" },
+        },
+      },
+      "pass",
+    ],
+    [
+      "scanning disabled",
+      {
+        security_and_analysis: {
+          secret_scanning: { status: "disabled" },
+          secret_scanning_push_protection: { status: "enabled" },
+        },
+      },
+      "fail",
+    ],
+    [
+      "push protection disabled",
+      {
+        security_and_analysis: {
+          secret_scanning: { status: "enabled" },
+          secret_scanning_push_protection: { status: "disabled" },
+        },
+      },
+      "fail",
+    ],
+    [
+      "push protection unavailable",
+      { security_and_analysis: { secret_scanning: { status: "enabled" } } },
+      "unknown",
+    ],
+    ["unavailable", {}, "unknown"],
+  ])("checks free public secret scanning when %s", (_label, settings, state) => {
+    const seed = seedPractices().find((practice) => practice.parsed.id === "secret-scanning");
+
+    if (!seed) {
+      throw new Error("Secret scanning practice is missing");
+    }
+
+    const snapshot = makeSnapshot({ settings });
+    expect(applies(seed.parsed, snapshotRepository, snapshot)).toBe(true);
+    expect(applies(seed.parsed, { ...snapshotRepository, private: true }, snapshot)).toBe(false);
+    const checks = seed.parsed.checks.map((check) => runCheck(check, snapshot, seed.files));
     expect(aggregate(checks).state).toBe(state);
   });
 

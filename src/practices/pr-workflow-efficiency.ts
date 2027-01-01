@@ -2,12 +2,14 @@ import { z } from "zod";
 import {
   ConfigObjectSchema,
   isConfigObject,
+  isConfigObjectMap,
   type ConfigDocument,
   type ConfigValue,
 } from "./config-value";
 import type { CheckOutcome } from "./checks/result";
 import { inspectDraftJobGuard } from "./draft-job-guard";
 import { readYamlObject } from "./repository-files";
+import { calledWorkflow } from "./reusable-workflow";
 import { isWorkflowPath } from "./repository-paths";
 import { pullRequestOptions } from "./workflows";
 import type { RepoSnapshot } from "./snapshot";
@@ -120,10 +122,30 @@ function pullRequestGroup(value: string): string {
       return `${formatted[1]}\${{ ${PR_NUMBER} }}`;
     }
 
+    // Deployment payloads are absent on pull_request. Keep the PR branch
+    // only when the fallback is a ref or a simple literal.
+    if (/^\s*github\.event_name\s*$/iu.test(expression)) {
+      return "pull_request";
+    }
+
+    if (/^\s*github\.event\.deployment\.id\s*\|\|\s*github\.ref\s*$/iu.test(expression)) {
+      return "${{ github.ref }}";
+    }
+
+    const state = /^\s*github\.event\.deployment_status\.state\s*\|\|\s*'([\w.-]+)'\s*$/iu.exec(
+      expression,
+    );
+
+    if (state) {
+      return state[1];
+    }
+
     const context = expression.replaceAll(/\s/gu, "").toLowerCase();
 
     if (
-      /^github\.event\.(?:pull_request\.)?number(?:\|\|github\.(?:run_id|ref))?$/u.test(context)
+      /^github\.event\.(?:pull_request\.)?number(?:\|\|(?:github\.(?:run_id|ref)|'[\w.-]+'))?$/u.test(
+        context,
+      )
     ) {
       return `\${{ ${PR_NUMBER} }}`;
     }
@@ -226,12 +248,71 @@ function cancellationEnabled(value: ConfigValue | undefined): boolean | null {
       : null;
 }
 
-function inspectJobs(workflow: ConfigDocument): CheckOutcome[] {
+function isolatedCallee(snapshot: RepoSnapshot, path: string, job: ConfigDocument) {
+  const target = calledWorkflow(snapshot, path, job.uses);
+
+  return (
+    job.steps === undefined &&
+    target &&
+    target.concurrency === undefined &&
+    isConfigObjectMap(target.jobs) &&
+    Object.values(target.jobs).every((child) => child.concurrency === undefined)
+  );
+}
+
+function jobKey(value: ConfigValue | undefined): string | undefined {
+  const key = z
+    .string()
+    .trim()
+    .min(1)
+    .safeParse(isConfigObject(value) ? value.group : value)
+    .data?.toLowerCase();
+
+  if (!key || (!isConfigObject(value) && key.includes("${{"))) {
+    return;
+  }
+
+  return key;
+}
+
+// A dynamic job suffix can contain a SHA even though the workflow key must
+// remain stable. Only prove separation using the part before the first expression.
+function distinctGroups(a: string, b: string) {
+  const [left] = a.split("${{", 1);
+  const [right] = b.split("${{", 1);
+
+  if (!left.startsWith(right) && !right.startsWith(left)) {
+    return true;
+  }
+
+  if (left === a && right === b) {
+    return a !== b;
+  }
+
+  // A constant deployment queue can share the caller's prefix, but a PR
+  // number will never expand to a non-numeric queue name.
+  if (a === left + "${{" + PR_NUMBER + "}}" && b === right) {
+    return !/^\d+$/u.test(b.slice(left.length));
+  }
+
+  return false;
+}
+
+function inspectJobs(
+  workflow: ConfigDocument,
+  snapshot: RepoSnapshot,
+  path: string,
+  workflowKey?: string,
+): CheckOutcome[] {
   const jobs = workflow.jobs;
 
   if (!isConfigObject(jobs) || !Object.keys(jobs).length) {
     return [{ state: "unknown", detail: "Workflow jobs could not be read or are empty." }];
   }
+
+  const jobGroups = Object.entries(jobs).filter(
+    ([, job]) => isConfigObject(job) && job.concurrency !== undefined,
+  );
 
   return Object.entries(jobs).flatMap(([id, job]) => {
     if (!isConfigObject(job)) {
@@ -253,14 +334,27 @@ function inspectJobs(workflow: ConfigDocument): CheckOutcome[] {
             },
           ];
 
-    if (job.uses !== undefined) {
+    if (job.uses !== undefined && !isolatedCallee(snapshot, path, job)) {
       results.push({
         state: "unknown",
         detail: `Review reusable workflow jobs.${id}: caller and callee concurrency keys must be distinct because github.workflow is inherited. Called workflow internals are not verified.`,
       });
     }
 
-    if (job.concurrency !== undefined) {
+    const key = jobKey(job.concurrency);
+
+    if (
+      job.concurrency !== undefined &&
+      (!key ||
+        !workflowKey ||
+        jobGroups.length > 128 ||
+        !distinctGroups(workflowKey, key) ||
+        jobGroups.some(([siblingId, sibling]) => {
+          const other = isConfigObject(sibling) && jobKey(sibling.concurrency);
+
+          return id !== siblingId && (!other || !distinctGroups(key, other));
+        }))
+    ) {
       results.push({
         state: "unknown",
         detail: `Review jobs.${id}.concurrency for collisions with workflow and sibling job groups.`,
@@ -331,7 +425,12 @@ export function inspectPrWorkflowEfficiency(snapshot: RepoSnapshot): CheckOutcom
     );
 
     const cancellation = cancellationEnabled(concurrency?.["cancel-in-progress"]);
-    const inspections = [...events.results, group.result, ...inspectJobs(workflow)];
+
+    const inspections = [
+      ...events.results,
+      group.result,
+      ...inspectJobs(workflow, snapshot, path, group.key),
+    ];
 
     if (cancellation !== true) {
       inspections.push({

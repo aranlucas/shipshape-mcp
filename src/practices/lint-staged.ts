@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { RepoSnapshot } from "./snapshot";
 import { inspectCommand } from "./hook-command";
+import { hasStaticTasks } from "./lint-staged-config";
 import { parseYaml } from "./yaml";
 import type { CheckOutcome } from "./checks/result";
 import { readTextFile, unreadableOutcome } from "./repository-files";
@@ -91,6 +92,10 @@ function inspectTasks(
   }
 
   if (/\.[cm]?[jt]s$/u.test(path)) {
+    if (hasStaticTasks(file.text)) {
+      return null;
+    }
+
     return {
       state: "unknown",
       path,

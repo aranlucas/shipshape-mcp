@@ -190,6 +190,7 @@ export async function getRepository(
 
 export interface StoredCatalogRow {
   repo: string;
+  installed: number;
   sha: string | null;
   loaded_at: string | null;
   practices_json: string;
@@ -241,7 +242,11 @@ export async function needsBuiltInRefresh(db: D1Database, version: string): Prom
 
 export function readCatalogRow(db: D1Database): Promise<StoredCatalogRow | null> {
   return db
-    .prepare("SELECT repo, sha, loaded_at, practices_json, disabled_json FROM catalog WHERE id = 1")
+    .prepare(
+      `SELECT repo, sha, loaded_at, practices_json, disabled_json,
+           EXISTS (SELECT 1 FROM repositories WHERE full_name = catalog.repo COLLATE NOCASE) AS installed
+         FROM catalog WHERE id = 1`,
+    )
     .first<StoredCatalogRow>();
 }
 

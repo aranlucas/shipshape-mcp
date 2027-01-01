@@ -14,6 +14,46 @@ function script(command: string): string {
 }
 
 describe("Wrangler absence policy", () => {
+  it.each([
+    'test "v$(node -p \'require("./package.json").version\')" = "$TAG"',
+    'if [[ "$(git rev-parse "$TAG^{commit}")" != "$(git rev-parse HEAD)" ]]; then exit 1; fi',
+    'node "$(dirname "$(node -p \'require.resolve("core/package.json", {paths:[require.resolve("@test/web")]})\')")/cli.js" install chromium',
+    'node "$(node -p \'const { createRequire } = require("node:module"); const { resolve } = require("node:path"); const engine = createRequire(require.resolve("app")); resolve(engine.resolve("core/package.json"), "../cli.js")\')" install',
+    'cf d1 raw demo --local --sql "$(cat scripts/seed.sql)"',
+    'mkdir -p "$(dirname "$out")"',
+    'sha="$(sha256sum "$dir/file" | cut -d \' \' -f 1)"',
+    'if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)$ ]]; then exit 1; fi',
+    "if (( ${#count} > 2 || count >= 90 )); then exit 1; fi",
+    "remaining=$((30 - ($(date +%s) - STARTED)))",
+    "node --input-type=module <<'JS'\nconst tag = `v${version}`;\nJS\n",
+    'image() {\n  cli list --json\n}\nbefore="$(image)"',
+    'printf "### [%s](%s)" \\\n "$tag" "$(git rev-parse HEAD)"',
+    'echo "DEADLINE=$(($(date +%s) + 30))" >> "$GITHUB_ENV"',
+    'tool="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)/apksigner"\ncerts="$("$tool" verify --print-certs "$APK" | grep \'certificate SHA-256 digest\' | awk \'{print $NF}\' | sort -u)"',
+  ])("inspects bounded metadata in data positions: %s", (command) => {
+    expect(inspect({ "package.json": script(command) }).state).toBe("pass");
+    expect(inspect({ "package.json": script(command + "\nwrangler deploy") }).state).toBe("fail");
+  });
+
+  it.each([
+    '"$(cat tool)" deploy',
+    'echo "$(cat $(get-file))"',
+    'exec "$(git rev-parse HEAD)"',
+    'out="$(pnpm --version && run)"',
+    'echo "$(find . -exec run x)"',
+    'node "$(node -p \'require("node:child_process").execSync("run")\')"',
+    'node "$(node -p \'require.resolve("wrangler")\')"',
+    "node \"$(node -p 'require.resolve(process.env.BIN)')\"",
+    'node "$(node -p \'const p = sideEffect(); require.resolve("path")\')"',
+    'node "$(node -p \'require.resolve("path"\')"',
+    'echo "$(sha256sum "$path" | sh)"',
+    'before="$(image)"',
+    'tool="$BIN"\ncerts="$("$tool" verify --print-certs "$APK" | grep \'certificate SHA-256 digest\' | awk \'{print $NF}\' | sort -u)"',
+    "node <<JS\nconst x = `command`\nJS",
+    "node <<'JS'\nconst x = `command`\nJS\neval command",
+  ])("keeps incomplete or executable queries under review: %s", (command) => {
+    expect(inspect({ "package.json": script(command) }).state).toBe("unknown");
+  });
   it.each<NonNullable<SnapshotOptions["files"]>>([
     {},
     { "package.json": "{}" },

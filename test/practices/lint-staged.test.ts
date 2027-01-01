@@ -25,7 +25,59 @@ function inspect(hook: string, pkg: SnapshotValue = manifest) {
   );
 }
 
+function generating(types: string) {
+  return { ...manifest, scripts: { ...manifest.scripts, types } };
+}
+
 describe("Husky lint-staged wiring", () => {
+  it("follows guarded type generation only when declared and finite", () => {
+    const hook = "[ -f .cloudflare/types/index.d.ts ] || pnpm run types\npnpm exec lint-staged";
+
+    expect(inspect(hook, generating("cf workers types")).state).toBe("pass");
+    expect(inspect(hook, generating("cf dev")).state).toBe("unknown");
+    expect(inspect(hook, generating("cf workers types || true")).state).toBe("unknown");
+    expect(inspect(hook + " || true", generating("cf workers types")).state).toBe("unknown");
+    expect(inspect(hook + " && false\ntrue", generating("cf workers types")).state).toBe("unknown");
+  });
+
+  it("reads literal commands and constant callbacks without evaluating a module", () => {
+    const path = "lint-staged.config.mts";
+    const check = CheckSchema.parse({ type: "husky-lint-staged" });
+
+    const evaluate = (text: string) => {
+      const files = {
+        "package.json": JSON.stringify({ ...manifest, "lint-staged": undefined }),
+        ".husky/pre-commit": "pnpm exec lint-staged",
+        [path]: text,
+      };
+
+      return runCheck(check, makeSnapshot({ files, paths: Object.keys(files) }), {}).state;
+    };
+
+    const module = 'import { defineConfig } from "lint-staged/config"; export default defineConfig';
+    const tasks = '({"*.ts": ["oxlint", "oxfmt"], "*.json": () => "pnpm check", "*.css": "oxfmt"})';
+
+    expect(evaluate(module + tasks)).toBe("pass");
+    expect(evaluate(module.replace("lint-staged/config", "other") + tasks)).toBe("unknown");
+    expect(evaluate(module + tasks + "; process.exit(0)")).toBe("unknown");
+
+    for (const body of [
+      "{}",
+      "{...tasks}",
+      '{"*.ts": []}',
+      '{"*.ts": "  "}',
+      '{"a": "one", "a": "two"}',
+      '{"a": () => command}',
+      '{"a": files => files.join(" ")}',
+      '{[glob]: "lint"}',
+      '{"a": () => { throw Error() }}',
+      '{"a": [load()]}',
+      "{",
+    ]) {
+      expect(evaluate(module + "(" + body + ")")).toBe("unknown");
+    }
+  });
+
   it.each([
     "pnpm exec lint-staged\n",
     "npx --no-install lint-staged\n",

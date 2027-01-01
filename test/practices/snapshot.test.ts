@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-unknown-parameters */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGitHubOctokit } from "@/github/client";
 import { CheckSchema, type Check, type Practice } from "@/practices/schema";
 import { runCheck } from "@/practices/checks";
@@ -191,6 +191,43 @@ function snapshotClient(options: SnapshotClientOptions = {}) {
 
   return { client, calls, graphqlBodies };
 }
+
+describe("public workflow evidence", () => {
+  it("reads a public pin once without forwarding the installation credential", async () => {
+    const pin = "a".repeat(40);
+    const use = "octo/template/.github/workflows/build.yml@" + pin;
+    const path = ".github/workflows/ci.yml";
+    const caller = "on: push\njobs:\n  first:\n    uses: " + use + "\n  second:\n    uses: " + use;
+
+    const { client, calls } = snapshotClient({
+      treePaths: [path],
+      contents: { [path]: { content: caller } },
+    });
+
+    const fetchPublic = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response("on: workflow_call\njobs:\n  run:\n    steps:\n      - run: wrangler deploy"),
+      );
+
+    try {
+      const rule = check({ type: "cloudflare-cf-cli" });
+      const snapshot = await takeSnapshot(client, snapshotRepository, [practice([rule])]);
+      expect(fetchPublic).toHaveBeenCalledTimes(1);
+      const [url, options] = fetchPublic.mock.calls[0];
+      expect(url).toBe(
+        "https://raw.githubusercontent.com/octo/template/" + pin + "/.github/workflows/build.yml",
+      );
+      expect(options?.credentials).toBe("omit");
+      expect(options?.redirect).toBe("manual");
+      expect(options?.headers).toBeUndefined();
+      expect(calls.every((call) => call.pathname.startsWith("/repos/octo/demo/"))).toBe(true);
+      expect(runCheck(rule, snapshot, {})).toMatchObject({ state: "fail", path });
+    } finally {
+      fetchPublic.mockRestore();
+    }
+  });
+});
 
 describe("filesNeeded", () => {
   it("collects content paths and includes the workflow files marker", () => {
