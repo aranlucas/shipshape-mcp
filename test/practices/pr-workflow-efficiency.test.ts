@@ -250,21 +250,30 @@ describe("PR workflow efficiency", () => {
     `(${guard} && success()) || (!github.event.pull_request.draft && failure())`,
     "!github.event.pull_request.draft",
     "github.event.pull_request.draft == false",
+    "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+    `github.event_name != 'pull_request' || ${guard}`,
+    `'schedule' == github.event_name || (github.event_name == 'push' || ${guard})`,
   ])("accepts mandatory job guard %s", (condition) => {
     expect(
       evaluate({ ...workflow(), jobs: { test: { ...workflow().jobs.test, if: condition } } }).state,
     ).toBe("pass");
   });
 
-  it.each([`${guard} || always()`, `always() || ${guard}`, "always()", true])(
-    "rejects a missing or bypassed guard %s",
-    (condition) => {
-      expect(
-        evaluate({ ...workflow(), jobs: { test: { ...workflow().jobs.test, if: condition } } })
-          .state,
-      ).toBe("fail");
-    },
-  );
+  it.each([
+    `${guard} || always()`,
+    `always() || ${guard}`,
+    "always()",
+    true,
+    "github.event_name == 'pull_request'",
+    "github.event_name == 'pull_request_target'",
+    "github.event_name != 'push'",
+    "github.event_name != 'pull_ request'",
+    "github.event_name == 'push' || always()",
+  ])("rejects a missing or bypassed guard %s", (condition) => {
+    expect(
+      evaluate({ ...workflow(), jobs: { test: { ...workflow().jobs.test, if: condition } } }).state,
+    ).toBe("fail");
+  });
 
   it.each([
     `!(${guard})`,

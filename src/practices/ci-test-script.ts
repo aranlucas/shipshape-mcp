@@ -36,14 +36,23 @@ function invokesTest(
     return "unknown";
   }
 
-  const command = (lines[0] ?? "").replaceAll(/\s+/gu, " ");
+  // Literal variables in front of a command do not change which script it runs.
+  const command = (lines[0] ?? "")
+    .replaceAll(/\s+/gu, " ")
+    .replace(/^(?:[A-Za-z_]\w*=[\w./:=-]* )+/u, "");
+
   const call = /^(pnpm|npm|yarn|bun) (run )?([\w:.-]+)$/u.exec(command);
   const name = call?.[3];
 
   if (!name) {
-    return /^[\w ./:=-]+$/u.test(command) && !/^(?:pnpm|npm|yarn|bun)\b/u.test(command)
-      ? "absent"
-      : "unknown";
+    if (!/^[\w ./:=-]+$/u.test(command) || /^(?:pnpm|npm|yarn|bun)\b/u.test(command)) {
+      return "unknown";
+    }
+
+    // A wrapper such as xvfb-run or corepack may run the script, unlike a command that prints it.
+    const wrapped = /^(?!(?:echo|printf) ).* ((?:pnpm|npm|yarn|bun) .+)$/u.exec(command)?.[1];
+
+    return wrapped && invokesTest(wrapped, scripts, visited) !== "absent" ? "unknown" : "absent";
   }
 
   if (name === "test") {

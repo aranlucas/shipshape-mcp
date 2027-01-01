@@ -59,7 +59,9 @@ this check's scope. A complete inventory without PR workflows passes.
 
 Passing requires explicit lifecycle events, workflow-level cancellation with a
 stable group, and job-level draft exclusion. Simple boolean guards, mandatory
-AND guards, and OR branches that all exclude drafts are recognized. Cancellation
+AND guards, and OR branches that all exclude drafts are recognized. A condition
+that limits a job to another event, such as `github.event_name == 'push'`, also
+excludes draft pull requests. Cancellation
 may be `true` or conditional on `github.event_name == 'pull_request'`. Complex
 expressions, path-filter cleanup, reusable-workflow internals and job-level
 concurrency need review and remain unknown. Known violations fail even when

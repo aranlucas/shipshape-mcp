@@ -15,6 +15,10 @@ const DRAFT_GUARDS = new Set([
   "false==github.event.pull_request.draft",
 ]);
 
+// The check assesses pull_request runs, so a condition for another event never starts a draft job.
+const OTHER_EVENT =
+  /^(?:github\.event_name\s*(?:==\s*'(?!pull_request(?:_target)?')[^']+'|!=\s*'pull_request')|(?:'(?!pull_request(?:_target)?')[^']+'\s*==|'pull_request'\s*!=)\s*github\.event_name)$/iu;
+
 /** A small, bounded recognizer, not an evaluator for arbitrary Actions expressions. */
 function logicalParts(expression: string): LogicalParts | null {
   const or: string[] = [];
@@ -116,7 +120,7 @@ function recognizesGuard(expression: string, depth = 0): boolean | null {
 
   const compact = text.replaceAll(/\s/gu, "").toLowerCase();
 
-  if (DRAFT_GUARDS.has(compact)) {
+  if (DRAFT_GUARDS.has(compact) || OTHER_EVENT.test(text)) {
     return true;
   }
 

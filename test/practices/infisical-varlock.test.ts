@@ -215,6 +215,24 @@ describe("Infisical with Varlock", () => {
     });
   });
 
+  it("follows a loadPath that names the schema file", () => {
+    for (const [dev, state] of [
+      [run, "pass"],
+      ["vite", "fail"],
+    ]) {
+      expect(
+        inspect({
+          "apps/site/package.json": JSON.stringify({
+            dependencies,
+            varlock: { loadPath: "./config/.env.schema" },
+            scripts: { dev },
+          }),
+          "apps/site/config/.env.schema": schema,
+        }),
+      ).toMatchObject({ state });
+    }
+  });
+
   it("does not let a passing sibling mask a missing schema", () => {
     expect(
       inspect({

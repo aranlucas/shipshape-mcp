@@ -221,6 +221,11 @@ function inputs(snapshot: RepoSnapshot) {
   return { manifests, schemas, imports, unavailable };
 }
 
+/** varlock.loadPath names either a directory or the schema file itself. */
+function loadedSchema(directory: string, loadPath: string): string | null {
+  return resolvePath(directory, isEnvSchemaPath(loadPath) ? loadPath : `${loadPath}/.env.schema`);
+}
+
 const ENTRY_POINT = /^(?:dev|start|deploy|preview|storybook|android|ios|web)(?::|$)/u;
 
 const INFISICAL_RUN =
@@ -348,7 +353,7 @@ function checkSchema(
     const loadPath = pkg.varlock?.loadPath;
 
     return loadPath
-      ? resolvePath(parentPath(manifestPath), `${loadPath}/.env.schema`) === path
+      ? loadedSchema(parentPath(manifestPath), loadPath) === path
       : manifestPath === owner && parentPath(owner) === parentPath(path);
   });
 
@@ -390,7 +395,7 @@ export function inspectInfisicalVarlock(snapshot: RepoSnapshot): CheckOutcome {
     const loadPath = pkg.varlock?.loadPath;
 
     const expected = loadPath
-      ? resolvePath(directory, `${loadPath}/.env.schema`)
+      ? loadedSchema(directory, loadPath)
       : joinPath(directory, ".env.schema");
 
     if (!expected) {

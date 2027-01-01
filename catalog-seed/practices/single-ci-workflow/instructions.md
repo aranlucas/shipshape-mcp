@@ -11,6 +11,7 @@ script in `.github/workflows/ci.yml`, for example with `pnpm test` or
 package test script is used. The separate Vitest practice checks its contents.
 The `ci-test-script` check recognizes direct npm, pnpm, Yarn, and Bun script
 commands, simple script aliases (up to eight), and nested parallel steps.
+Literal variables such as `CI=true pnpm test` are allowed; wrappers need review.
 Use a root-directory test step without a condition or ignored failures.
 Compound shell commands, selectors/flags, conditional or matrix jobs, other
 working directories, and reusable workflows require review. External Action
